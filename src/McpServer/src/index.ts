@@ -400,9 +400,10 @@ server.tool("revit_create_grid", "Create a straight Grid line.", {
   dryRun: dryRunField,
 }, fwdWrite("create_grid"));
 
-server.tool("revit_create_room", "Place a Room at a given point.", {
+server.tool("revit_create_room", "Place a Room at a given point. The result reports the room's phase.", {
   location: xyz,
   levelName: z.string().optional(),
+  phase: z.string().optional().describe("Phase name (revit_list_phases). Omitted: the project's LAST phase, not the active view's. Given: the point must be in a closed region of that phase, or the call fails and no room is created (invalid_parameter 400)."),
   name: z.string().optional().describe("Room name. Applied exactly or the call fails and no room is created (invalid_chars 400). Revit allows duplicate room names."),
   number: z.string().optional().describe("Room number. Same contract as name. Revit allows duplicate numbers."),
   units: unitsField,

@@ -6,6 +6,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- **`create_room` takes `phase`** and reports the room's `phase`. Revit's `NewRoom(level, point)` always
+  uses the project's last phase, whatever the active view shows, so on a model with several phases a
+  room could land in the wrong one with `ok: true`. Without `phase` nothing changes except the extra
+  field. With it, the point must lie in a closed region of that phase, or the call fails with
+  `invalid_parameter` and no room is created; walls exist per phase, so a wall created in a later phase
+  does not bound a room in this one. A point another room already occupies gets a second room and the
+  usual `revitWarnings`, as without `phase`.
+
 ## [0.8.41] — 2026-11-06: document lifecycle, IFC export, commit warnings
 
 ### Changed

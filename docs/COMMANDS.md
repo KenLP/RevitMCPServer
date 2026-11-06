@@ -72,7 +72,7 @@ The HTTP command name is the name without the prefix (used in
 | `revit_create_grid`               | `create_grid`           | ❌        | Straight grid line                                        |
 | `revit_create_column`             | `create_column`         | ❌        | Structural or architectural column                        |
 | `revit_create_beam`               | `create_beam`           | ❌        | Structural beam between two points                        |
-| `revit_create_room`               | `create_room`           | ❌        | Room by point on level                                    |
+| `revit_create_room`               | `create_room`           | ❌        | Room by point on level, in the last phase or a given `phase`; reports `phase` |
 | `revit_create_sheet`              | `create_sheet`          | ❌        | New sheet with title block. `sheetNumber` / `sheetName` applied exactly or the call fails (`name_collision` 409 / `invalid_chars` 400) and no sheet is created |
 | `revit_create_schedule`           | `create_schedule`       | ❌        | ViewSchedule for a category. `name` is applied exactly or the call fails (`invalid_chars` 400 / `name_collision` 409) and nothing is created; unmatched `fields` come back in `skippedFields` |
 | `revit_create_3d_view`            | `create_3d_view`        | ❌        | Named 3D view. `viewName` applied exactly or the call fails (`invalid_chars` 400 / `name_collision` 409) |
