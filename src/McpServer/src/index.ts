@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Revit MCP Server v0.8.41 (stdio).
+ * Revit MCP Server v0.8.42 (stdio).
  *
  * 100 tools covering diagnostics, inspection, creation, editing, family,
  * transform, view manipulation, annotation, model health, batch operations, and coordination/clash detection.
@@ -23,12 +23,14 @@ import {
   envelopeToToolResult,
   checkRevitHealth,
   REVIT_BASE_URL,
+  REVIT_VERSION,
   OPEN_TIMEOUT_MS,
 } from "./revitClient.js";
 import { modelHealthTriage, clashReview } from "./recipes.js";
 import { withTrace } from "./trace.js";
+import { annotationsFor } from "./annotations.js";
 
-const server = new McpServer({ name: "revit-mcp-server", version: "0.8.41" });
+const server = new McpServer({ name: "revit-mcp-server", version: "0.8.42" });
 
 // ── Common schemas ──────────────────────────────────────────────────────────
 const xyz = z.object({ x: z.number(), y: z.number(), z: z.number().optional() });
@@ -156,7 +158,13 @@ const _registerTool = server.tool.bind(server);
     const last = args.length - 1;
     if (typeof args[last] === "function")
       args[last] = withTrace(name, args[last] as (...a: unknown[]) => Promise<unknown>);
-    return (_registerTool as (...a: unknown[]) => unknown)(...args);
+    // Title and read/write hints (annotations.ts). Every call site passes a schema, so the
+    // annotations go between it and the handler: tool(name, description, schema, annotations, cb).
+    const annotations = annotationsFor(name);
+    args.splice(last, 0, annotations);
+    const registered = (_registerTool as (...a: unknown[]) => unknown)(...args) as { title?: string };
+    registered.title = annotations.title;
+    return registered;
   }
   toolsSkipped++;
   return undefined;
@@ -1125,7 +1133,7 @@ server.tool("revit_recipe_clash_review",
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`[revit-mcp-server] v0.8.41 connected to Revit addin at ${REVIT_BASE_URL}`);
+  console.error(`[revit-mcp-server] v0.8.42 connected to Revit addin at ${REVIT_BASE_URL}`);
   if (ENABLED_PROFILES !== null)
     console.error(
       `[revit-mcp-server] profiles: ${[...ENABLED_PROFILES].sort().join(", ")} ` +
@@ -1143,7 +1151,7 @@ async function main() {
     console.error(
       "[revit-mcp-server] WARNING: Revit addin requires auth but no token was found. " +
       "Set REVIT_MCP_AUTH_TOKEN or ensure the token file is readable at " +
-      `%APPDATA%/Autodesk/Revit/Addins/${process.env.REVIT_MCP_VERSION ?? "2026"}/revit-mcp-token.txt`,
+      `%APPDATA%/Autodesk/Revit/Addins/${REVIT_VERSION}/revit-mcp-token.txt`,
     );
   } else {
     console.error(
