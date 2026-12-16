@@ -625,6 +625,8 @@ server.tool("revit_array_linear", "Copy elements N times along a vector (linear 
 }, fwdWrite("array_linear"));
 server.tool("revit_delete_elements", "Delete elements by id. Revit also deletes what depends on them: deleting a wall deletes the doors and windows it hosts. " + ALSO_AFFECTED + " All-or-nothing: an id that does not exist fails the call with not_found (404) naming it, and nothing is deleted. Returns changeSummary.", {
     ids: idsField,
+    confirmToken: z.string().max(64).optional().describe("Only when the add-in runs with deleteSideEffects 'confirm' (a confirmation_required error says so): " +
+        "the data.confirmToken from that error or from a dryRun of the same delete."),
     dryRun: dryRunField,
 }, fwdWrite("delete_elements"));
 // ═══════════════════════════════════════════════════════════════════════════

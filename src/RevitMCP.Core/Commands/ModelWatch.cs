@@ -81,8 +81,12 @@ public sealed class ModelWatch
     /// be read, and only deleting tells what Revit removes, so the delete runs once in a
     /// SubTransaction that is rolled back, the lost elements are read, then it runs for real.
     /// </summary>
-    public static (ICollection<ElementId> Deleted, JsonObject Report) Delete(Document doc, ICollection<ElementId> ids)
+    /// <returns>A confirm token when the host asks to confirm such deletions and there is one to confirm.</returns>
+    public static (ICollection<ElementId> Deleted, JsonObject Report, string? ConfirmToken) Delete(
+        CommandContext ctx, ICollection<ElementId> ids)
     {
+        var doc = ctx.RequireDoc();
+        var named = ids.Select(i => i.Value).ToList();
         ICollection<ElementId> probe;
         using (var sub = new SubTransaction(doc))
         {
@@ -100,12 +104,27 @@ public sealed class ModelWatch
         }
         catch (Exception ex) { error = Describe(ex); }
 
+        string? token = null;
+        if (ctx.ConfirmDeletes)
+        {
+            // Losses that could not be read count too: unknown is not a reason to let them go.
+            var others = (error is null ? lost.Select(e => e.Id) : probe.Select(i => i.Value)).Except(named).ToList();
+            if (others.Count > 0)
+            {
+                token = SideEffects.ConfirmToken(named, others);
+                var report = error is null ? SideEffects.Report(lost, named) : SideEffects.NotComputed(error);
+                if (!ctx.DryRun &&
+                    SideEffects.RefuseDelete(token, P.StrOrNull(ctx.Parameters, "confirmToken"), report) is { } refusal)
+                    throw refusal;
+            }
+        }
+
         var deleted = doc.Delete(ids);
-        if (error is not null) return (deleted, SideEffects.NotComputed(error));
+        if (error is not null) return (deleted, SideEffects.NotComputed(error), token);
 
         var unread = deleted.Except(probe).Count();
-        return (deleted, SideEffects.Report(lost, ids.Select(i => i.Value).ToList(),
-            unread == 0 ? null : $"{unread} more deleted element(s) could not be identified; see deletedIds."));
+        return (deleted, SideEffects.Report(lost, named,
+            unread == 0 ? null : $"{unread} more deleted element(s) could not be identified; see deletedIds."), token);
     }
 
     /// <summary>Only numbers, yes/no values and references to other elements can drive geometry.</summary>

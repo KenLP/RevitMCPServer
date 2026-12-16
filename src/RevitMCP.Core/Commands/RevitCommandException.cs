@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Nodes;
 
 namespace RevitMCPAddin.Commands;
 
@@ -18,6 +19,9 @@ public sealed class RevitCommandException : Exception
     ///   unsupported_view, name_collision, ambiguous_selection.
     /// </summary>
     public string Code { get; }
+
+    /// <summary>What the caller needs to fix the call, returned as <c>data</c> beside the error.</summary>
+    public JsonObject? Details { get; init; }
 
     public RevitCommandException(string code, string message) : base(message)
         => Code = code;

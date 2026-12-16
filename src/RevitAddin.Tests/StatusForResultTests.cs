@@ -55,6 +55,7 @@ public class StatusForResultTests
 
     [Theory]
     [InlineData("name_collision",    409)]
+    [InlineData("confirmation_required", 409)]
     [InlineData("system_family",     409)]
     [InlineData("ambiguous_selection", 409)]
     public void Conflict_codes_return_409(string code, int expected)

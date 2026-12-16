@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Text.Json.Nodes;
 using RevitMCPAddin.Commands;
+using RevitMCPAddin.Server;
 using Xunit;
 
 namespace RevitMCPAddin.Tests;
@@ -157,6 +158,48 @@ public class SideEffectsTests
         Assert.Null(silent["alsoAffected"]);
         Assert.Null(renamed["alsoAffected"]);
         Assert.Equal("complete", (string?)reported["alsoAffected"]!["status"]);
+    }
+
+    // ── confirming a delete ──
+
+    [Fact]
+    public void ConfirmToken_ignores_order_and_repeats_but_not_content()
+    {
+        var token = SideEffects.ConfirmToken(new long[] { 1, 2 }, new long[] { 5, 6 });
+        Assert.StartsWith("del_", token);
+        Assert.Equal(token, SideEffects.ConfirmToken(new long[] { 2, 1, 1 }, new long[] { 6, 5 }));
+        Assert.NotEqual(token, SideEffects.ConfirmToken(new long[] { 1, 2 }, new long[] { 5, 6, 7 }));
+        Assert.NotEqual(token, SideEffects.ConfirmToken(new long[] { 1, 2, 5 }, new long[] { 6 }));
+    }
+
+    [Theory]
+    [InlineData(null, "not named")]
+    [InlineData(" ", "not named")]
+    [InlineData("del_other", "does not match")]
+    public void RefuseDelete_returns_the_list_and_the_token(string? given, string reason)
+    {
+        var refusal = SideEffects.RefuseDelete("del_abc", given, SideEffects.Report(new[] { Door(2) }, new long[0]))!;
+        Assert.Equal("confirmation_required", refusal.Code);
+        Assert.Contains(reason, refusal.Message);
+        Assert.Contains("Nothing was deleted", refusal.Message);
+        Assert.Equal("del_abc", (string?)refusal.Details!["confirmToken"]);
+        Assert.Equal(1, (int)refusal.Details!["alsoAffected"]!["total"]!);
+    }
+
+    [Fact]
+    public void RefuseDelete_lets_the_matching_token_through() =>
+        Assert.Null(SideEffects.RefuseDelete("del_abc", "del_abc", new JsonObject()));
+
+    [Fact]
+    public void Confirming_deletes_is_off_unless_configured()
+    {
+        Assert.False(new WriteGateOptions().ConfirmDeletes);
+        Assert.False(AuditConfig.Parse(null).ConfirmDeletes);
+        Assert.False(AuditConfig.Parse("""{"deleteSideEffects":"report"}""").ConfirmDeletes);
+        Assert.True(AuditConfig.Parse("""{"deleteSideEffects":"confirm"}""").ConfirmDeletes);
+        var bad = AuditConfig.Parse("""{"deleteSideEffects":true}""");
+        Assert.False(bad.ConfirmDeletes);
+        Assert.Single(bad.Errors);
     }
 
     // ── movement ──

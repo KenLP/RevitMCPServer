@@ -64,6 +64,9 @@ in a loop.
   means the groups are a minimum, `not_computed` that nobody knows; say so instead of "nothing
   else". It never covers dimensions, tags or other 2D elements, and a delete lists what is removed,
   not what stays behind changed, such as rooms that lose a boundary.
+- `confirmation_required` on a delete means it would also take elements nobody named; nothing was
+  deleted. Show the user `alsoAffected`, and repeat the call with the returned `confirmToken` only
+  after they agree. Never confirm on your own.
 - Several related writes go in one `revit_batch`: one transaction, one undo step, all or nothing.
 - After every write, read `revitWarnings` in the result (for a batch, at the batch level). Each
   warning has a `message` and `elementIds`; act on it, for example a redundant room. `resolution`

@@ -68,7 +68,12 @@ public sealed class App : IExternalApplication
             foreach (var err in auditSettings.Errors) LogToConsole($"[RevitMCP] Audit config: {err}");
             _audit = new AuditLog(auditSettings, LogToConsole);
             _handler.ConfigureWriteGates(_audit.Enabled ? _audit : null,
-                new WriteGateOptions { VerifyFailure = auditSettings.VerifyFailure, Mutation = auditSettings.MutationMode });
+                new WriteGateOptions
+                {
+                    VerifyFailure = auditSettings.VerifyFailure,
+                    Mutation = auditSettings.MutationMode,
+                    ConfirmDeletes = auditSettings.ConfirmDeletes,
+                });
             LogToConsole(_audit.Enabled
                 ? $"[RevitMCP] Audit ON → {auditSettings.Directory} (params: {auditSettings.LogParams}, " +
                   $"reads: {auditSettings.IncludeReads}, verifyFailure: {auditSettings.VerifyFailure})"
@@ -76,6 +81,8 @@ public sealed class App : IExternalApplication
             if (auditSettings.MutationMode == MutationMode.PreviewRequired)
                 LogToConsole("[RevitMCP] mutationMode: preview_required — model writes need the approvalToken " +
                              "from a dry-run of the same request");
+            if (auditSettings.ConfirmDeletes)
+                LogToConsole("[RevitMCP] deleteSideEffects: confirm — deleting unnamed 3D elements needs a confirmToken");
             // Dialog policy (revit-mcp-dialog-policy.json, opt-in). Subscribed here, not per command:
             // a dialog raised while Revit opens a model from the command line or the UI fires when
             // no ExternalEvent can run. No file = no subscription, so Revit's dialogs behave
