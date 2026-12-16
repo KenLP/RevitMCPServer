@@ -24,13 +24,14 @@ internal sealed record AuditSettings(
     AuditParamsMode LogParams,
     VerifyFailureMode VerifyFailure,
     IReadOnlyList<string> Errors,
-    MutationMode MutationMode = MutationMode.Direct);
+    MutationMode MutationMode = MutationMode.Direct,
+    bool ConfirmDeletes = false);
 
 /// <summary>
 /// Reads <c>%APPDATA%\Autodesk\Revit\Addins\{version}\revit-mcp-audit.json</c> (next to the token
 /// file). No file means the defaults — audit ON, writes only, params hashed, read-back failures
 /// reported but not fatal, writes need no preview:
-/// <code>{ "enabled": true, "dir": null, "includeReads": false, "logParams": "hash", "verifyFailure": "report", "mutationMode": "direct" }</code>
+/// <code>{ "enabled": true, "dir": null, "includeReads": false, "logParams": "hash", "verifyFailure": "report", "mutationMode": "direct", "deleteSideEffects": "report" }</code>
 /// A bad value falls back to its default and is reported; it never disables the add-in.
 /// </summary>
 internal static class AuditConfig
@@ -59,6 +60,7 @@ internal static class AuditConfig
         var logParams = AuditParamsMode.Hash;
         var verify = VerifyFailureMode.Report;
         var mutation = MutationMode.Direct;
+        var confirmDeletes = false;
 
         if (!string.IsNullOrWhiteSpace(json))
         {
@@ -101,11 +103,16 @@ internal static class AuditConfig
                             ["direct"] = MutationMode.Direct,
                             ["preview_required"] = MutationMode.PreviewRequired,
                         });
+                        confirmDeletes = Choice(root, "deleteSideEffects", false, errors, new()
+                        {
+                            ["report"] = false,
+                            ["confirm"] = true,
+                        });
                     }
                 }
             }
         }
-        return new AuditSettings(enabled, dir, includeReads, logParams, verify, errors, mutation);
+        return new AuditSettings(enabled, dir, includeReads, logParams, verify, errors, mutation, confirmDeletes);
     }
 
     private static bool Bool(JsonElement root, string key, bool def, List<string> errors)

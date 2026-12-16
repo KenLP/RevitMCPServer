@@ -322,6 +322,9 @@ Params: `ids` *(long[], required, ≥1; repeats ignored)*. All-or-nothing: if an
 not exist, the call fails with `not_found` (404) listing the missing ids and nothing is deleted.
 Data: `requested`, `deleted`, `deletedIds`, `alsoAffected`. Note: Revit may delete more than
 you asked because of dependent cleanup; `alsoAffected` names the 3D elements among them.
+With `"deleteSideEffects": "confirm"` in `revit-mcp-audit.json` (default `report`), a delete that takes
+unnamed 3D elements returns **409** `confirmation_required` with `data: { alsoAffected, confirmToken }`
+and deletes nothing, until the call carries `confirmToken` *(string)*. A dry-run returns the token.
 
 ### `move_element`
 Params: `id`, `translation` *({x,y,z?}, required)*, `units`.
@@ -828,7 +831,7 @@ and reports `hadFailures: true`.
 Auth-exempt; no active document required. Returns `ok`, `service`, `version`, the git stamp
 (`gitCommit`, `gitBranch`, `gitState`, `buildTimestampUtc`), `commandCount` (everything registered)
 split into `builtinCommandCount` and `packCommandCount`, `capabilityHash`, `authEnabled`,
-`mutationMode` (`direct` | `preview_required`), and `audit: { enabled, lastError }` — an audit-log
+`mutationMode` (`direct` | `preview_required`), `deleteSideEffects` (`report` | `confirm`), and `audit: { enabled, lastError }` — an audit-log
 write failure never fails a command and surfaces here instead. Pack names are deliberately not listed here — see `GET /commands`.
 
 ### Write gates (all write commands)

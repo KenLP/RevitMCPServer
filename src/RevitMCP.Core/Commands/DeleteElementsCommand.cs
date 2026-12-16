@@ -12,6 +12,10 @@ namespace RevitMCPAddin.Commands;
 ///   - ids: number[]   required, ElementId.Value list. Repeats are ignored. Every id must exist:
 ///                     if any does not, the call fails with not_found (404) naming the missing ids
 ///                     and nothing is deleted — the request is all-or-nothing.
+///   - confirmToken: string   only with "deleteSideEffects": "confirm" in revit-mcp-audit.json (off by
+///                     default): a delete that also takes unnamed 3D elements fails with
+///                     confirmation_required (409) and data { alsoAffected, confirmToken } until it
+///                     carries that token. A dry-run is never refused and returns the token.
 /// Returns:
 ///   - requested:  count
 ///   - deleted:    count actually deleted by Revit (Document.Delete returns
@@ -53,12 +57,12 @@ public sealed class DeleteElementsCommand : IRevitCommand
                 $"{missing.Count} of {ids.Count} element id(s) do not exist in the document: {list}. Nothing was deleted.");
         }
 
-        var (deleted, alsoAffected) = ModelWatch.Delete(doc, ids);
+        var (deleted, alsoAffected, confirmToken) = ModelWatch.Delete(ctx, ids);
 
         var deletedIds = new JsonArray();
         foreach (var id in deleted) deletedIds.Add(id.Value);
 
-        return new JsonObject
+        var result = new JsonObject
         {
             ["requested"] = ids.Count,
             ["affected"] = Affected.Deleted(deleted.Select(d => d.Value)),
@@ -67,5 +71,7 @@ public sealed class DeleteElementsCommand : IRevitCommand
             ["deletedIds"] = deletedIds,
             ["changeSummary"] = $"Deleted {deleted.Count} elements (requested {ids.Count})",
         };
+        if (ctx.DryRun && confirmToken is not null) result["confirmToken"] = confirmToken;
+        return result;
     }
 }

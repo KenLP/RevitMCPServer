@@ -18,6 +18,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   are not. `status` tells `complete` from `partial` (a model too large to scan) and `not_computed`;
   `change_element_type`, `mirror_element` in place and `copy_parameters` report `not_computed`. No
   existing field or write behaviour changed.
+- **Optional confirmation for deletes that take more than was named**, off by default. With
+  `"deleteSideEffects": "confirm"` in `revit-mcp-audit.json`, `delete_elements` refuses such a delete
+  with `confirmation_required` (409), returns the list and a `confirmToken`, and goes through when the
+  call carries that token. `GET /health` reports the setting. Without it nothing changes.
 - `duplicate_family_type` reports the new type in `data.affected`, so it gets the read-back check.
 - **`create_room` takes `phase`** and reports the room's `phase`. Revit's `NewRoom(level, point)` always
   uses the project's last phase, whatever the active view shows, so on a model with several phases a

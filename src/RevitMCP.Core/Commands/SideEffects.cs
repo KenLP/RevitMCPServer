@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 
 namespace RevitMCPAddin.Commands;
@@ -152,6 +154,32 @@ public static class SideEffects
 
     /// <summary>Says that side effects are unknown. Carries no groups, so it cannot read as "none".</summary>
     public static JsonObject NotComputed(string why) => new() { ["status"] = "not_computed", ["note"] = why };
+
+    /// <summary>
+    /// Names one exact deletion: the requested ids and what would go with them. Derived from both, so a
+    /// caller gets it only from the answer that lists the losses, and it stops matching when they change.
+    /// </summary>
+    public static string ConfirmToken(IEnumerable<long> named, IEnumerable<long> lost)
+    {
+        static string List(IEnumerable<long> ids) => string.Join(",", ids.Distinct().OrderBy(i => i));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{List(named)}|{List(lost)}"));
+        return "del_" + Convert.ToHexString(hash, 0, 12).ToLowerInvariant();
+    }
+
+    /// <summary>The refusal of a deletion that would take unnamed elements, or null when it may go on.</summary>
+    public static RevitCommandException? RefuseDelete(string token, string? given, JsonObject report)
+    {
+        if (string.Equals(token, given?.Trim(), StringComparison.Ordinal)) return null;
+        var why = string.IsNullOrWhiteSpace(given)
+            ? "This also deletes elements that were not named."
+            : "confirmToken does not match what would be deleted now.";
+        return new RevitCommandException("confirmation_required",
+            $"{why} Nothing was deleted. data.alsoAffected lists them; the same call with data.confirmToken " +
+            "as confirmToken deletes them too.")
+        {
+            Details = new JsonObject { [Key] = report, ["confirmToken"] = token },
+        };
+    }
 
     /// <summary>
     /// For a write that changed or deleted existing elements and has no report of its own: say so.

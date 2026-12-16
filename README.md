@@ -190,7 +190,8 @@ Configure both with `revit-mcp-audit.json` next to the token file
   "includeReads": false,    // also log read-only commands
   "logParams": "hash",      // "hash" | "redacted" (keys + non-string values) | "full"
   "verifyFailure": "report", // "report" | "error" (strict)
-  "mutationMode": "direct"  // "direct" | "preview_required" (see below)
+  "mutationMode": "direct", // "direct" | "preview_required" (see below)
+  "deleteSideEffects": "report" // "report" | "confirm" (see below)
 }
 ```
 
@@ -947,6 +948,21 @@ step of a batch:
   `not_computed`.
 - A delete lists what is removed. Elements that stay but change, such as a room that loses a
   boundary or a wall whose join opens up, are not listed.
+
+**Confirm before deleting more than was named (optional, off by default).** With
+`"deleteSideEffects": "confirm"` in `revit-mcp-audit.json`, a `delete_elements` that would also remove
+3D elements the caller did not name is refused with HTTP 409 `confirmation_required`, and nothing is
+deleted. `data` carries `alsoAffected` and a `confirmToken`; the same call with `confirmToken` in its
+`params` goes through. A dry-run is never refused and returns the token too.
+
+- The token stands for that exact deletion: other ids, or a model where something else would go with
+  them, need a new one. Deleting every affected element by id needs none.
+- In a batch the refused step fails like any other: `results[i].data` has the list and the token, and
+  the batch rolls back unless `stopOnError` is `false`.
+- It makes sure the caller has received the list, not that a person has read it.
+- It does nothing under `"mutationMode": "preview_required"`, which already requires the preview.
+- Clients that delete without handling the 409 fail on such deletes once this is on. `GET /health`
+  reports the setting as `deleteSideEffects`.
 
 ## Structured diffs
 

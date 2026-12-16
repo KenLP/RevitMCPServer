@@ -75,6 +75,9 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
     /// <summary>The configured mutation mode (reported on <c>/health</c>).</summary>
     public MutationMode MutationMode => _gates.Mutation;
 
+    /// <summary>Whether deletes with side effects need confirming (reported on <c>/health</c>).</summary>
+    public bool ConfirmDeletes => _gates.ConfirmDeletes;
+
     /// <summary>Enqueue a single command call.</summary>
     public Task<JsonObject> EnqueueAsync(string commandName, JsonObject? parameters, bool dryRun = false,
         RequestMeta? meta = null)
@@ -236,7 +239,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         catch (RevitCommandException ex)
         {
             try { if (tx.HasStarted() && !tx.HasEnded()) tx.RollBack(); } catch { }
-            return JsonResult.Error(ex.Code, ex.Message);
+            return Failed(ex);
         }
         catch (Exception ex)
         {
@@ -347,7 +350,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                 {
                     stepMs?.Add(swStep.ElapsedMilliseconds);
                     hadFailure = true;
-                    stepEnvelope = JsonResult.Error(ex.Code, ex.Message);
+                    stepEnvelope = Failed(ex);
                     stepEnvelope["index"] = i;
                     stepEnvelope["command"] = step.CommandName;
                     results.Add(stepEnvelope);
@@ -450,6 +453,13 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         if (dryRun) batchResult["dryRun"] = true;
         if (!dryRun) CommitFailures.Annotate(batchResult, recorder.Failures);
         return batchResult;
+    }
+
+    private static JsonObject Failed(RevitCommandException ex)
+    {
+        var envelope = JsonResult.Error(ex.Code, ex.Message);
+        if (ex.Details is not null) envelope["data"] = ex.Details;
+        return envelope;
     }
 
     private static JsonObject BatchRejected(TransactionStatus status, CommitFailureRecorder recorder, JsonArray results)
@@ -647,6 +657,8 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         DryRun = dryRun,
         Dialogs = _dialogs,
         Scans = scans ?? new ScanBudget(),
+        // preview_required already ties the write to the preview that listed the losses.
+        ConfirmDeletes = _gates.ConfirmDeletes && _gates.Mutation != MutationMode.PreviewRequired,
     };
 
     public string GetName() => "RevitMCPExternalEventHandler";

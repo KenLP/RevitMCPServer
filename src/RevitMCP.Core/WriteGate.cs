@@ -30,6 +30,12 @@ public sealed class WriteGateOptions
     /// <summary>Default <see cref="MutationMode.Direct"/>: writes need no approval token.</summary>
     public MutationMode Mutation { get; init; } = MutationMode.Direct;
 
+    /// <summary>
+    /// Default false: a delete that also takes 3D elements the caller did not name goes ahead and reports
+    /// them. True: it is refused until the caller repeats it with the confirm token from the refusal.
+    /// </summary>
+    public bool ConfirmDeletes { get; init; }
+
     /// <summary>How long a dry-run's approval token stays valid (preview_required mode only).</summary>
     public TimeSpan ApprovalTtl { get; init; } = ApprovalStore.DefaultTtl;
 }

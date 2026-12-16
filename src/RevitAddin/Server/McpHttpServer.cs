@@ -139,6 +139,7 @@ public sealed class McpHttpServer
                     ["authEnabled"] = _authToken is not null,
                     // "preview_required": model writes need the approvalToken from a dry-run first.
                     ["mutationMode"] = _handler.MutationMode == MutationMode.PreviewRequired ? "preview_required" : "direct",
+                    ["deleteSideEffects"] = _handler.ConfirmDeletes ? "confirm" : "report",
                     // Audit write failures never fail a command; this is where they show up.
                     ["audit"] = new JsonObject
                     {
@@ -337,7 +338,7 @@ public sealed class McpHttpServer
             "timeout" or "cancelled"              => 408,
             "name_collision" or "system_family"
               or "ambiguous_selection"
-              or "approval_mismatch"
+              or "approval_mismatch" or "confirmation_required"
               or "not_supported" or "never_saved"
               or "already_exists" or "active_document" => 409,
             "approval_required"                   => 428,
