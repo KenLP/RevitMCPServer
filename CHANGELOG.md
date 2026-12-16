@@ -8,6 +8,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- **`create_room` takes `phase`** and reports the room's `phase`. Revit's `NewRoom(level, point)` always
+  uses the project's last phase, whatever the active view shows, so on a model with several phases a
+  room could land in the wrong one with `ok: true`. Without `phase` nothing changes except the extra
+  field. With it, the point must lie in a closed region of that phase, or the call fails with
+  `invalid_parameter` and no room is created; walls exist per phase, so a wall created in a later phase
+  does not bound a room in this one. A point another room already occupies gets a second room and the
+  usual `revitWarnings`, as without `phase`.
+
+## [0.8.44] — 2026-12-16: writes name what else they affect
+
+### Added
+
 - **Writes name the other 3D elements they affect**, in `data.alsoAffected`, on a dry-run and on the
   real run. Deleting a wall used to return bare ids, so nobody could tell that two of them were doors;
   now the result has a group per category and effect (`deleted`, `type_changed`, `moved`, `reshaped`)
@@ -23,13 +35,6 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   with `confirmation_required` (409), returns the list and a `confirmToken`, and goes through when the
   call carries that token. `GET /health` reports the setting. Without it nothing changes.
 - `duplicate_family_type` reports the new type in `data.affected`, so it gets the read-back check.
-- **`create_room` takes `phase`** and reports the room's `phase`. Revit's `NewRoom(level, point)` always
-  uses the project's last phase, whatever the active view shows, so on a model with several phases a
-  room could land in the wrong one with `ok: true`. Without `phase` nothing changes except the extra
-  field. With it, the point must lie in a closed region of that phase, or the call fails with
-  `invalid_parameter` and no room is created; walls exist per phase, so a wall created in a later phase
-  does not bound a room in this one. A point another room already occupies gets a second room and the
-  usual `revitWarnings`, as without `phase`.
 
 ### Fixed
 
