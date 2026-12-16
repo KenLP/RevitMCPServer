@@ -6,6 +6,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.8.44] — 2026-12-16: writes name what else they affect
+
 ### Added
 
 - **Writes name the other 3D elements they affect**, in `data.alsoAffected`, on a dry-run and on the
