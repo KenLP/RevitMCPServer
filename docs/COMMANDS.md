@@ -320,8 +320,8 @@ Data: `written` (Revit's `Parameter.Set` return value), `newValueString`,
 ### `delete_elements`
 Params: `ids` *(long[], required, ≥1; repeats ignored)*. All-or-nothing: if any id does
 not exist, the call fails with `not_found` (404) listing the missing ids and nothing is deleted.
-Data: `requested`, `deleted`, `deletedIds`. Note: Revit may delete more than
-you asked because of dependent cleanup.
+Data: `requested`, `deleted`, `deletedIds`, `alsoAffected`. Note: Revit may delete more than
+you asked because of dependent cleanup; `alsoAffected` names the 3D elements among them.
 
 ### `move_element`
 Params: `id`, `translation` *({x,y,z?}, required)*, `units`.
@@ -833,7 +833,7 @@ write failure never fails a command and surfaces here instead. Pack names are de
 
 ### Write gates (all write commands)
 
-Additive fields on a committed write (never on a dry-run):
+Additive fields on a committed write (`verify` and `revitWarnings` never on a dry-run):
 
 - `data.verify = { status, detail }` — the add-in's read-back after the commit. `status` is
   `passed`, `failed`, `skipped` (the check could not run, or a later step of the same batch changed
@@ -844,6 +844,9 @@ Additive fields on a committed write (never on a dry-run):
   committing and, on any failure, rolls back and returns `verify_failed` with `committed: false`.
 - `data.affected = { created: long[], modified: long[], deleted: long[] }` — which elements the
   command touched. Existing keys (`id`, `newIds`, `deletedIds`…) are unchanged.
+- `data.alsoAffected = { status, total, groups[{ category, builtInCategory, effect, count, elements[{ id,
+  mark?, type?, name? }], notListed? }], note? }` — 3D elements the write affected that the caller did
+  not name; also on a dry-run. See the README, "What else a write affects".
 - `data.revitWarnings = [{ message, count, elementIds, failureId, resolution? }]` — warnings Revit
   raised at commit, dismissed as clicking OK does; absent on a clean commit. On a batch it sits on the
   batch result, because the batch commits once. `resolution` is the fix Revit offers, never applied.

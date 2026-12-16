@@ -8,6 +8,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- **Writes name the other 3D elements they affect**, in `data.alsoAffected`, on a dry-run and on the
+  real run. Deleting a wall used to return bare ids, so nobody could tell that two of them were doors;
+  now the result has a group per category and effect (`deleted`, `type_changed`, `moved`, `reshaped`)
+  with the count and each element's id, mark and type. Covers `delete_elements`, `move_element`,
+  `rotate_element`, `set_parameter`, `set_parameter_batch`, `update_where`, `import_parameters` and
+  `set_level_elevation`, alone or as a batch step. Elements the caller named are left out, and so are
+  dimensions, tags and everything else in 2D. Lists are cut at 25 per group and 100 in all; counts
+  are not. `status` tells `complete` from `partial` (a model too large to scan) and `not_computed`;
+  `change_element_type`, `mirror_element` in place and `copy_parameters` report `not_computed`. No
+  existing field or write behaviour changed.
+- `duplicate_family_type` reports the new type in `data.affected`, so it gets the read-back check.
 - **`create_room` takes `phase`** and reports the room's `phase`. Revit's `NewRoom(level, point)` always
   uses the project's last phase, whatever the active view shows, so on a model with several phases a
   room could land in the wrong one with `ok: true`. Without `phase` nothing changes except the extra
@@ -15,6 +26,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   `invalid_parameter` and no room is created; walls exist per phase, so a wall created in a later phase
   does not bound a room in this one. A point another room already occupies gets a second room and the
   usual `revitWarnings`, as without `phase`.
+
+### Fixed
+
+- A dry-run no longer risks a modal box for failures Revit had already raised when it was rolled back;
+  they are handled without a dialog, as on a real run.
 
 ## [0.8.43] — 2026-11-09: ready for the plugin directory
 

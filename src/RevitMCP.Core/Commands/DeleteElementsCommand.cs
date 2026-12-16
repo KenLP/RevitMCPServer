@@ -18,6 +18,7 @@ namespace RevitMCPAddin.Commands;
 ///                 the elements truly removed, which may be larger than the
 ///                 requested set because of dependent cleanup)
 ///   - deletedIds: long[]
+///   - alsoAffected: the 3D elements lost with the requested ones, by category (see SideEffects)
 /// </summary>
 public sealed class DeleteElementsCommand : IRevitCommand
 {
@@ -52,7 +53,7 @@ public sealed class DeleteElementsCommand : IRevitCommand
                 $"{missing.Count} of {ids.Count} element id(s) do not exist in the document: {list}. Nothing was deleted.");
         }
 
-        var deleted = doc.Delete(ids);
+        var (deleted, alsoAffected) = ModelWatch.Delete(doc, ids);
 
         var deletedIds = new JsonArray();
         foreach (var id in deleted) deletedIds.Add(id.Value);
@@ -61,6 +62,7 @@ public sealed class DeleteElementsCommand : IRevitCommand
         {
             ["requested"] = ids.Count,
             ["affected"] = Affected.Deleted(deleted.Select(d => d.Value)),
+            [SideEffects.Key] = alsoAffected,
             ["deleted"] = deleted.Count,
             ["deletedIds"] = deletedIds,
             ["changeSummary"] = $"Deleted {deleted.Count} elements (requested {ids.Count})",

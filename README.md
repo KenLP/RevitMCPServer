@@ -173,7 +173,8 @@ stored in `data.verify = { status, detail }`: `passed`, `failed`, `skipped` (the
 or a later step of the same batch changed that element again) or `not_supported`. Parameter writes are
 compared after the same unit conversion the write used; moves, rotations and mirrors on the element's
 location; created and deleted elements on whether they exist. Commands that report which elements
-they touched add `data.affected = { created, modified, deleted }`.
+they touched add `data.affected = { created, modified, deleted }`; what else a write reached is in
+`data.alsoAffected` ([below](#what-else-a-write-affects)).
 
 By default a failed read-back is only reported (`ok` stays `true` — the change is committed). Strict
 mode makes it an error: a single command returns `verify_failed` (the message says the model **was**
@@ -910,6 +911,42 @@ revit_create_wall({ ..., dryRun: true })
 Response includes `"dryRun": true, "committed": false` alongside the normal
 data payload so the AI can preview the result and ask the user to confirm
 before running it for real.
+
+## What else a write affects
+
+A write reaches elements nobody named: deleting a wall deletes its doors, a parameter on a type
+changes every instance, moving a level moves what stands on it. `delete_elements`, `move_element`,
+`rotate_element`, `set_parameter`, `set_parameter_batch`, `update_where`, `import_parameters` and
+`set_level_elevation` list those in `data.alsoAffected`, on a dry-run as on the real run, and in each
+step of a batch:
+
+```jsonc
+"alsoAffected": {
+  "status": "complete",
+  "total": 2,
+  "groups": [{
+    "category": "Doors", "builtInCategory": "OST_Doors", "effect": "deleted", "count": 2,
+    "elements": [
+      { "id": 345678, "mark": "D1", "type": "0915 x 2134mm" },
+      { "id": 345679, "mark": "D2", "type": "0915 x 2134mm" }
+    ]
+  }]
+}
+```
+
+- `effect`: `deleted`, `type_changed` (uses a type whose parameter was written), `moved`, or
+  `reshaped` (length, size or extents changed). An element is counted once, under the first that fits.
+- Only 3D model elements, rooms included. Dimensions, tags, text and view-specific elements are left
+  out, and so are the elements the caller named (for `update_where`, those that matched).
+- At most 25 elements per group and 100 in all; `count` and `total` are always full, and `notListed`
+  says how many are missing from a list.
+- `status`: `complete`; `partial`, when the model is too large to compare every element before and
+  after (about 50,000 3D elements for a single write; a batch shares that allowance), so the groups
+  are a minimum and `note` says what was checked; or `not_computed`, with a `note` and no groups.
+  Commands that change elements without this report, such as `mirror_element` in place, say
+  `not_computed`.
+- A delete lists what is removed. Elements that stay but change, such as a room that loses a
+  boundary or a wall whose join opens up, are not listed.
 
 ## Structured diffs
 

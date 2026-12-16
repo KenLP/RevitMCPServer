@@ -39,6 +39,7 @@ public sealed class DuplicateFamilyTypeCommand : IRevitCommand
         return new JsonObject
         {
             ["typeId"] = dup.Id.Value,
+            ["affected"] = Affected.Created(dup.Id.Value),
             ["name"] = dup.Name,
             ["familyName"] = dup.FamilyName,
         };

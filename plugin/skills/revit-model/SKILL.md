@@ -56,6 +56,14 @@ in a loop.
   deleting elements, saving, saving over a file or closing a document.
 - For a change with many elements or one you are unsure of, run it with `dryRun: true` first and
   report what it would do.
+- Deleting, moving or rotating an element, changing a type or moving a level reaches elements nobody
+  named. Run it with `dryRun: true` first, read `alsoAffected`, and tell the user which groups are
+  affected before you write, with count, category and marks: "deleting wall W1 also deletes 2 doors,
+  D1 and D2". Write once they agree. In a batch, each step has its own `alsoAffected`.
+- `alsoAffected.status` `complete` with `total: 0` means nothing else in 3D was affected. `partial`
+  means the groups are a minimum, `not_computed` that nobody knows; say so instead of "nothing
+  else". It never covers dimensions, tags or other 2D elements, and a delete lists what is removed,
+  not what stays behind changed, such as rooms that lose a boundary.
 - Several related writes go in one `revit_batch`: one transaction, one undo step, all or nothing.
 - After every write, read `revitWarnings` in the result (for a batch, at the batch level). Each
   warning has a `message` and `elementIds`; act on it, for example a redundant room. `resolution`

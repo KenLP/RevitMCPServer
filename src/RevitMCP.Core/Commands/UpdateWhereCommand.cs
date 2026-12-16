@@ -99,6 +99,11 @@ public sealed class UpdateWhereCommand : IRevitCommand, IVerifiableCommand
         var failedCount = 0;
         var writtenIds = new List<long>();
 
+        // The matched elements are what the caller selected; a type write reaches the others of that type.
+        var selected = matched.Select(e => e.Id.Value).ToList();
+        var watch = ModelWatch.Start(ctx, targets.Select(t => t.write.Id.Value).ToList(),
+            targets.Any(t => ModelWatch.CanMoveGeometry(t.write.LookupParameter(setParamName))));
+
         foreach (var (write, subject) in targets)
         {
             var param = write.LookupParameter(setParamName);
@@ -147,6 +152,7 @@ public sealed class UpdateWhereCommand : IRevitCommand, IVerifiableCommand
             ["applied"] = applied,
             ["failed"] = failedCount,
             ["affected"] = Affected.Modified(writtenIds),
+            [SideEffects.Key] = watch.Finish(selected, isTypeScope ? writtenIds : null),
             ["atomic"] = atomic,
             ["warnings"] = warnings,
             ["results"] = results,

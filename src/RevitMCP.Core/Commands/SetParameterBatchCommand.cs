@@ -42,6 +42,10 @@ public sealed class SetParameterBatchCommand : IRevitCommand, IVerifiableCommand
         var errors = new JsonArray();
         var okIds = new List<long>();
 
+        // Ids that cannot be read are reported by the loop below, not here.
+        var named = ids.Select(P.TryLong).OfType<long>().ToList();
+        var watch = ModelWatch.Start(ctx, named, named.Any(id => ModelWatch.CanMoveGeometry(doc, id, paramName)));
+
         foreach (var idNode in ids)
         {
             if (idNode is null) continue;
@@ -96,6 +100,7 @@ public sealed class SetParameterBatchCommand : IRevitCommand, IVerifiableCommand
         {
             ["total"] = ids.Count,
             ["affected"] = Affected.Modified(okIds),
+            [SideEffects.Key] = watch.Finish(named, ModelWatch.TypesIn(doc, okIds)),
             ["succeeded"] = succeeded,
             ["failed"] = failed,
             ["partialFailure"] = failed > 0,

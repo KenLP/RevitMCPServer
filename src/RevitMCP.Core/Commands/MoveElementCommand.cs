@@ -39,6 +39,7 @@ public sealed class MoveElementCommand : IRevitCommand, IVerifiableCommand
             ? new JsonObject { ["x"] = (bbBefore.Min.X + bbBefore.Max.X) / 2, ["y"] = (bbBefore.Min.Y + bbBefore.Max.Y) / 2, ["z"] = (bbBefore.Min.Z + bbBefore.Max.Z) / 2 }
             : null;
 
+        var watch = ModelWatch.Start(ctx, new[] { id.Value });
         ElementTransformUtils.MoveElement(doc, id, translation);
 
         var bbAfter = element.get_BoundingBox(null);
@@ -48,6 +49,7 @@ public sealed class MoveElementCommand : IRevitCommand, IVerifiableCommand
 
         return new JsonObject
         {
+            [SideEffects.Key] = watch.Finish(new[] { id.Value }),
             ["id"] = id.Value,
             ["affected"] = Affected.Modified(id.Value),
             ["name"] = element.Name,

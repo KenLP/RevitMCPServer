@@ -49,6 +49,8 @@ public sealed class SetParameterCommand : IRevitCommand, IVerifiableCommand
 
         var previousValueString = SafeAsValueString(param);
 
+        var watch = ModelWatch.Start(ctx, new[] { idValue }, ModelWatch.CanMoveGeometry(param));
+
         bool wrote;
         bool unitConversionApplied = false;
 
@@ -95,6 +97,7 @@ public sealed class SetParameterCommand : IRevitCommand, IVerifiableCommand
         {
             ["id"] = element.Id.Value,
             ["affected"] = Affected.Modified(element.Id.Value),
+            [SideEffects.Key] = watch.Finish(new[] { idValue }, ModelWatch.TypesIn(doc, new[] { idValue })),
             ["parameterName"] = paramName,
             ["storageType"] = param.StorageType.ToString(),
             ["written"] = wrote,
