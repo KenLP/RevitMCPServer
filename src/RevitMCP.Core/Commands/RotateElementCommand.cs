@@ -36,9 +36,11 @@ public sealed class RotateElementCommand : IRevitCommand, IVerifiableCommand
         var axis = Line.CreateBound(center, center + XYZ.BasisZ);
         var anchorBefore = ReadBack.Anchor(element);
         var angleBefore = ReadBack.PlanAngle(element);
+        var watch = ModelWatch.Start(ctx, new[] { id.Value });
         ElementTransformUtils.RotateElement(doc, id, axis, angleRad);
         return new JsonObject
         {
+            [SideEffects.Key] = watch.Finish(new[] { id.Value }),
             ["id"] = id.Value,
             ["affected"] = Affected.Modified(id.Value),
             ["angleDeg"] = angleDeg,

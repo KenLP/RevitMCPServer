@@ -36,6 +36,13 @@ public sealed class ImportParametersCommand : IRevitCommand, IVerifiableCommand
         var results = new JsonArray();
         var okIds = new List<long>();
 
+        // Rows that cannot be read are reported by the loop below, not here.
+        var rows = items.OfType<JsonObject>()
+            .Select(i => (Id: P.TryLong(i["elementId"]), Name: i["parameterName"]?.ToString()))
+            .Where(r => r.Id is not null && r.Name is not null).ToList();
+        var named = rows.Select(r => r.Id!.Value).Distinct().ToList();
+        var watch = ModelWatch.Start(ctx, named, rows.Any(r => ModelWatch.CanMoveGeometry(doc, r.Id!.Value, r.Name!)));
+
         foreach (var item in items.OfType<JsonObject>())
         {
             var elementId = P.Long(item, "elementId");
@@ -82,6 +89,7 @@ public sealed class ImportParametersCommand : IRevitCommand, IVerifiableCommand
             ["failed"] = failed,
             ["results"] = results,
             ["affected"] = Affected.Modified(okIds),
+            [SideEffects.Key] = watch.Finish(named, ModelWatch.TypesIn(doc, okIds)),
         };
     }
 

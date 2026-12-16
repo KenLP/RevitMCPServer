@@ -34,6 +34,12 @@ public sealed class CommandContext
     /// </summary>
     public DialogMonitor? Dialogs { get; init; }
 
+    /// <summary>Deleting 3D elements the caller did not name needs a confirm token (see delete_elements).</summary>
+    public bool ConfirmDeletes { get; init; }
+
+    /// <summary>How much of the model <see cref="ModelWatch"/> may still scan; a batch shares one.</summary>
+    public ScanBudget Scans { get; init; } = new();
+
     public Document RequireDoc() =>
         Doc ?? throw new InvalidOperationException(
             "This command requires an active Revit document, but none is open.");
