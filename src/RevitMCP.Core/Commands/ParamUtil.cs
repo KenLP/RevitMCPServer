@@ -148,6 +148,13 @@ public static class P
             ? throw new RevitCommandException("invalid_parameter", $"'{label}' is null.")
             : AsLong(node, label);
 
+    /// <summary><see cref="LongFrom"/> for a look ahead: null instead of an error.</summary>
+    internal static long? TryLong(JsonNode? node)
+    {
+        try { return LongFrom(node, "id"); }
+        catch (RevitCommandException) { return null; }
+    }
+
     /// <summary>Same as <see cref="LongFrom"/> for a floating-point array element.</summary>
     public static double DblFrom(JsonNode? node, string label) =>
         node is null

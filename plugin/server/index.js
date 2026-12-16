@@ -26,6 +26,8 @@ const xyz = z.object({ x: z.number(), y: z.number(), z: z.number().optional() })
 const unitsField = z.enum(["meters", "feet"]).optional().describe("Units. Default 'meters'.");
 const idsField = z.array(z.number().int()).min(1).describe("Array of ElementId values.");
 const dryRunField = z.boolean().optional().describe("Preview mode: execute but rollback — model is not modified. Default false.");
+// Shared by the writes that reach elements the caller did not name.
+const ALSO_AFFECTED = "data.alsoAffected lists the other 3D elements affected, by category with id, mark and type, also on a dryRun.";
 // Added automatically to every tool that has dryRun (see the server.tool override below).
 const approvalTokenField = z.string().max(128).optional().describe("Only when the add-in runs with mutationMode 'preview_required' (an approval_required error says so): " +
     "the approvalToken returned by a dryRun of this exact call. Single-use, expires after 5 minutes.");
@@ -531,7 +533,7 @@ server.tool("revit_create_filled_region", "Create a filled region (2D annotation
 // ═══════════════════════════════════════════════════════════════════════════
 // EDIT — PARAMETERS
 // ═══════════════════════════════════════════════════════════════════════════
-server.tool("revit_set_parameter", "Set a parameter on an element. Returns before/after diff. For numeric (Double) parameters with measurable units, units converts the value; the default 'internal' means raw Revit feet.", {
+server.tool("revit_set_parameter", "Set a parameter on an element. Given the id of a type, it changes every instance of that type. " + ALSO_AFFECTED + " Returns before/after diff. For numeric (Double) parameters with measurable units, units converts the value; the default 'internal' means raw Revit feet.", {
     id: z.number().int(),
     parameterName: z.string(),
     value: z.union([z.string(), z.number(), z.boolean(), z.object({ id: z.number().int() })]),
@@ -539,7 +541,7 @@ server.tool("revit_set_parameter", "Set a parameter on an element. Returns befor
         .describe("Unit for numeric double parameters. Length: 'meters'/'feet'. Area: 'square_meters'/'square_feet'. Volume: 'cubic_meters'/'cubic_feet'. Default 'internal' (raw Revit feet)."),
     dryRun: dryRunField,
 }, fwdWrite("set_parameter"));
-server.tool("revit_set_parameter_batch", "Set the same parameter on multiple elements. Returns changeSummary + partialFailure flag. Set atomic:true for all-or-nothing (any failure rolls back the whole call); default is best-effort.", {
+server.tool("revit_set_parameter_batch", "Set the same parameter on multiple elements. An id of a type changes every instance of that type. " + ALSO_AFFECTED + " Returns changeSummary + partialFailure flag. Set atomic:true for all-or-nothing (any failure rolls back the whole call); default is best-effort.", {
     ids: idsField,
     parameterName: z.string(),
     value: z.union([z.string(), z.number(), z.boolean(), z.object({ id: z.number().int() })]),
@@ -551,7 +553,8 @@ server.tool("revit_set_parameter_batch", "Set the same parameter on multiple ele
 server.tool("revit_update_where", "Set one parameter on EVERY element matching where-conditions, then re-read each written value to confirm it " +
     "actually took. Selection is by condition, not by id list, so no find-then-write round trip. atomic defaults to " +
     "TRUE: if any element fails read-back verification the whole call rolls back. A dryRun previews the matched " +
-    "count and before/after values without touching the model.", {
+    "count and before/after values without touching the model. A type parameter also changes the instances of that " +
+    "type that did not match. " + ALSO_AFFECTED, {
     category: z.string().describe("BuiltInCategory name, e.g. 'OST_Doors'."),
     where: whereField,
     set: z.object({
@@ -567,7 +570,8 @@ server.tool("revit_update_where", "Set one parameter on EVERY element matching w
     dryRun: dryRunField,
 }, fwdWrite("update_where"));
 server.tool("revit_import_parameters", "Spreadsheet-shaped import: each row sets ONE parameter on ONE element, so different rows may target different " +
-    "elements AND different parameters; revit_set_parameter_batch writes one parameter to many elements. Every row runs inside one Revit transaction, so the whole import is a single undo step.", {
+    "elements AND different parameters; revit_set_parameter_batch writes one parameter to many elements. Every row runs inside one Revit transaction, so the whole import is a single undo step. " +
+    "A row whose elementId is a type changes every instance of that type. " + ALSO_AFFECTED, {
     items: z.array(z.object({
         elementId: z.number().int(),
         parameterName: z.string(),
@@ -585,13 +589,13 @@ server.tool("revit_rename_element", "Rename an element — supports Family, Fami
 // ═══════════════════════════════════════════════════════════════════════════
 // EDIT — TRANSFORM
 // ═══════════════════════════════════════════════════════════════════════════
-server.tool("revit_move_element", "Translate an element by a vector. Returns before/after position.", {
+server.tool("revit_move_element", "Translate an element by a vector. Hosted and joined elements can move or change shape with it. " + ALSO_AFFECTED + " Returns before/after position.", {
     id: z.number().int(),
     translation: xyz,
     units: unitsField,
     dryRun: dryRunField,
 }, fwdWrite("move_element"));
-server.tool("revit_rotate_element", "Rotate an element around a vertical axis.", {
+server.tool("revit_rotate_element", "Rotate an element around a vertical axis. Hosted and joined elements can move or change shape with it. " + ALSO_AFFECTED, {
     id: z.number().int(),
     center: xyz,
     angleDeg: z.number().describe("Rotation in degrees, counter-clockwise."),
@@ -619,7 +623,7 @@ server.tool("revit_array_linear", "Copy elements N times along a vector (linear 
     units: unitsField,
     dryRun: dryRunField,
 }, fwdWrite("array_linear"));
-server.tool("revit_delete_elements", "Delete elements by id. All-or-nothing: an id that does not exist fails the call with not_found (404) naming it, and nothing is deleted. Returns changeSummary.", {
+server.tool("revit_delete_elements", "Delete elements by id. Revit also deletes what depends on them: deleting a wall deletes the doors and windows it hosts. " + ALSO_AFFECTED + " All-or-nothing: an id that does not exist fails the call with not_found (404) naming it, and nothing is deleted. Returns changeSummary.", {
     ids: idsField,
     dryRun: dryRunField,
 }, fwdWrite("delete_elements"));
@@ -839,6 +843,7 @@ server.tool("revit_configure_schedule", "Add filters, sort fields, and grouping 
     dryRun: dryRunField,
 }, fwdWrite("configure_schedule"));
 server.tool("revit_set_level_elevation", "Change the elevation of a Level element. All hosted elements (floors, ceilings, MEP) move with it. " +
+    ALSO_AFFECTED + " " +
     "Level ids come from revit_list_levels.", {
     id: z.number().int().describe("ElementId of the Level."),
     elevation: z.number().describe("New elevation value."),
@@ -871,7 +876,8 @@ server.tool("revit_export_view_pdf", "Export a view or sheet to a PDF file on di
 // ═══════════════════════════════════════════════════════════════════════════
 // BATCH
 // ═══════════════════════════════════════════════════════════════════════════
-server.tool("revit_batch", "Run multiple commands inside ONE Revit Transaction. All steps = one undo entry. Each step: { command, params }. Supports dryRun for preview.", {
+server.tool("revit_batch", "Run multiple commands inside ONE Revit Transaction. All steps = one undo entry. Each step: { command, params }. Supports dryRun for preview. " +
+    "Steps that delete, move or set parameters each carry their own data.alsoAffected.", {
     stopOnError: z.boolean().optional().describe("Default true: rollback on first failure."),
     dryRun: dryRunField,
     steps: z.array(z.object({

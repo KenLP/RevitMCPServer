@@ -46,12 +46,14 @@ public sealed class SetLevelElevationCommand : IRevitCommand, IVerifiableCommand
         var oldM  = oldFt  * P.FeetToMeters;
         var newM  = elevationFt * P.FeetToMeters;
 
+        var watch = ModelWatch.Start(ctx, new[] { idValue });
         level.Elevation = elevationFt;
 
         return new JsonObject
         {
             ["id"]             = idValue,
             ["affected"]       = Affected.Modified(idValue),
+            [SideEffects.Key] = watch.Finish(new[] { idValue }),
             ["name"]           = level.Name,
             ["oldElevationM"]  = Math.Round(oldM,  4),
             ["newElevationM"]  = Math.Round(newM,  4),

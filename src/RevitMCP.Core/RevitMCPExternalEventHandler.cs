@@ -196,12 +196,15 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         // Model-write commands always need a document + a transaction.
         var doc = ctx.RequireDoc();
         using var tx = new Transaction(doc, $"MCP: {commandName}");
-        var recorder = dryRun ? null : new CommitFailureRecorder();
-        recorder?.Install(tx);
+        // Also on a dry-run: a command may regenerate, and failures still posted at the rollback
+        // would open a modal box.
+        var recorder = new CommitFailureRecorder();
+        recorder.Install(tx);
         try
         {
             tx.Start();
             var data = command.Execute(ctx);
+            if (data is JsonObject written) SideEffects.MarkIfMissing(commandName, written);
 
             if (dryRun)
             {
@@ -220,10 +223,10 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
 
             // A commit Revit rolled back is a failure no matter what the command reports.
             if (status != TransactionStatus.Committed)
-                return CommitFailures.Rejected(status.ToString(), recorder!.Failures);
+                return CommitFailures.Rejected(status.ToString(), recorder.Failures);
 
             var envelope = JsonResult.Success(data);
-            CommitFailures.Annotate(data as JsonObject ?? envelope, recorder!.Failures);
+            CommitFailures.Annotate(data as JsonObject ?? envelope, recorder.Failures);
             if (data is not JsonObject obj) return envelope;
 
             // Read-back after the commit (never on dry-run): the command's own Verify, or the
@@ -317,15 +320,16 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         var verifiable = new List<(int Index, string Name, IRevitCommand Cmd, CommandContext Ctx, JsonObject Data)>();
 
         using var tx = new Transaction(doc, $"MCP: Batch ({resolved.Count} ops)");
-        var recorder = dryRun ? null : new CommitFailureRecorder();
-        recorder?.Install(tx);
+        var recorder = new CommitFailureRecorder();
+        recorder.Install(tx);
         tx.Start();
+        var scans = new ScanBudget();
         try
         {
             for (var i = 0; i < resolved.Count; i++)
             {
                 var (step, cmd) = resolved[i];
-                var ctx = BuildContext(app, step.Parameters, dryRun);
+                var ctx = BuildContext(app, step.Parameters, dryRun, scans);
                 var swStep = Stopwatch.StartNew();
 
                 JsonObject stepEnvelope;
@@ -333,6 +337,8 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                 {
                     var data = cmd.Execute(ctx);
                     stepMs?.Add(swStep.ElapsedMilliseconds);
+                    if (cmd.Execution == ExecutionKind.ModelWrite && data is JsonObject written)
+                        SideEffects.MarkIfMissing(step.CommandName, written);
                     stepEnvelope = JsonResult.Success(data);
                     if (!dryRun && cmd.Execution == ExecutionKind.ModelWrite && data is JsonObject vdata)
                         verifiable.Add((i, step.CommandName, cmd, ctx, vdata));
@@ -414,12 +420,12 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                             checks.Where(c => c.r.IsFailed).Select(c => (c.v.Index, c.v.Name, c.r)));
                     }
                     var status = tx.Commit();
-                    if (status != TransactionStatus.Committed) return BatchRejected(status, recorder!, results);
+                    if (status != TransactionStatus.Committed) return BatchRejected(status, recorder, results);
                 }
                 else
                 {
                     var status = tx.Commit();
-                    if (status != TransactionStatus.Committed) return BatchRejected(status, recorder!, results);
+                    if (status != TransactionStatus.Committed) return BatchRejected(status, recorder, results);
                     // Report mode: read back AFTER the commit, so commit-time changes are visible.
                     var raw = verifiable.Select(v => RunVerify(v.Cmd, v.Ctx, v.Data, doc)).ToList();
                     var final = WriteGate.Supersede(verifiable.Select((v, k) => (v.Index, v.Data, raw[k])).ToList());
@@ -442,7 +448,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
             ["results"] = results,
         };
         if (dryRun) batchResult["dryRun"] = true;
-        if (recorder is not null) CommitFailures.Annotate(batchResult, recorder.Failures);
+        if (!dryRun) CommitFailures.Annotate(batchResult, recorder.Failures);
         return batchResult;
     }
 
@@ -632,13 +638,15 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         }
     }
 
-    private CommandContext BuildContext(UIApplication app, JsonObject parameters, bool dryRun = false) => new()
+    private CommandContext BuildContext(UIApplication app, JsonObject parameters, bool dryRun = false,
+        ScanBudget? scans = null) => new()
     {
         App = app,
         Doc = app.ActiveUIDocument?.Document,
         Parameters = parameters,
         DryRun = dryRun,
         Dialogs = _dialogs,
+        Scans = scans ?? new ScanBudget(),
     };
 
     public string GetName() => "RevitMCPExternalEventHandler";
