@@ -6,6 +6,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.8.45] — 2026-12-17: rooms in a chosen phase
+
 ### Added
 
 - **`create_room` takes `phase`** and reports the room's `phase`. Revit's `NewRoom(level, point)` always
