@@ -23,6 +23,9 @@ Install for every version present in the bundle, skip auto-detection.
 .PARAMETER NoClaudeConfig
 Do not touch the Claude Desktop config; just print the snippet.
 
+.PARAMETER ForceClientConfig
+Replace existing server entries for the installed years. Otherwise only missing entries are added.
+
 .PARAMETER Client
 Which MCP client(s) to configure. One or more of: claude, gemini, cursor, codex.
 Default: claude. Example: -Client codex,gemini. Each client's config file is
@@ -52,11 +55,13 @@ param(
     [string[]]$Client = @("claude"),
     [Alias("NoClaudeConfig")]
     [switch]$NoClientConfig,
+    [switch]$ForceClientConfig,
     [string]$ServerInstallDir = "$env:LOCALAPPDATA\RevitMCPServer",
     [switch]$SkipNpm
 )
 
 $ErrorActionPreference = "Stop"
+. "$PSScriptRoot/client-config.ps1"
 $SUPPORTED = @(2025, 2026, 2027)
 $PORT_BASE = 7891   # 2026 -> 7891, so port = 7891 + (year - 2026)
 
@@ -191,25 +196,6 @@ Write-Host ""
 # "[mcp_servers.NAME]" tables for codex). We merge in place, backing up first
 # and leaving every other server the user already configured untouched.
 
-# Windows PowerShell 5.1 ConvertTo-Json collapses a single-element array to a
-# scalar ("args": "x" not ["x"]). Re-expand any scalar "args" value; multi-
-# element args already serialize as [..] and the regex leaves them alone.
-function ConvertTo-ClientJson($obj) {
-    $json = $obj | ConvertTo-Json -Depth 8
-    return [regex]::Replace($json, '("args":\s*)"([^"]*)"', '$1["$2"]')
-}
-function ConvertTo-OrderedHashtable($obj) {
-    if ($obj -is [System.Management.Automation.PSCustomObject]) {
-        $h = [ordered]@{}
-        foreach ($p in $obj.PSObject.Properties) { $h[$p.Name] = ConvertTo-OrderedHashtable $p.Value }
-        return $h
-    }
-    elseif ($obj -is [System.Collections.IEnumerable] -and $obj -isnot [string]) {
-        return @($obj | ForEach-Object { ConvertTo-OrderedHashtable $_ })
-    }
-    return $obj
-}
-
 # Client registry: config path + on-disk format.
 $CLIENT_TARGETS = @{
     claude = @{ label = "Claude Desktop"; path = "$env:APPDATA\Claude\claude_desktop_config.json"; format = "json" }
@@ -230,50 +216,7 @@ foreach ($ver in $installed) {
     }
 }
 
-function Format-JsonSnippet { return ConvertTo-ClientJson ([ordered]@{ mcpServers = $entries }) }
-function Format-TomlSnippet {
-    $sb = New-Object System.Text.StringBuilder
-    foreach ($name in $entries.Keys) {
-        $e = $entries[$name]
-        $argsToml = (($e.args | ForEach-Object { '"' + $_ + '"' }) -join ', ')
-        $envToml  = (($e.env.GetEnumerator() | ForEach-Object { "$($_.Key) = `"$($_.Value)`"" }) -join ', ')
-        [void]$sb.AppendLine("[mcp_servers.$name]")
-        [void]$sb.AppendLine("command = `"node`"")
-        [void]$sb.AppendLine("args = [$argsToml]")
-        [void]$sb.AppendLine("env = { $envToml }")
-        [void]$sb.AppendLine("")
-    }
-    return $sb.ToString().TrimEnd()
-}
-
-function Set-JsonClientConfig($path) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
-    $config = [ordered]@{}
-    if (Test-Path $path) {
-        Copy-Item $path "$path.bak-$(Get-Date -Format yyyyMMdd-HHmmss)" -Force
-        try { $config = ConvertTo-OrderedHashtable (Get-Content $path -Raw | ConvertFrom-Json) }
-        catch { Warn "  $path is not valid JSON - left untouched; snippet printed below."; Write-Host (Format-JsonSnippet); return $false }
-    }
-    if (-not $config.Contains('mcpServers') -or $null -eq $config['mcpServers']) { $config['mcpServers'] = [ordered]@{} }
-    elseif ($config['mcpServers'] -isnot [System.Collections.IDictionary]) { $config['mcpServers'] = ConvertTo-OrderedHashtable $config['mcpServers'] }
-    foreach ($k in $entries.Keys) { $config['mcpServers'][$k] = $entries[$k] }
-    ConvertTo-ClientJson $config | Set-Content $path -Encoding UTF8
-    return $true
-}
-
-function Set-TomlClientConfig($path) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
-    $head = ""
-    if (Test-Path $path) {
-        Copy-Item $path "$path.bak-$(Get-Date -Format yyyyMMdd-HHmmss)" -Force
-        # Strip any existing [mcp_servers.revit-YYYY] blocks (header to next table
-        # or EOF), preserving every other table. Then re-append fresh ones.
-        $head = [regex]::Replace((Get-Content $path -Raw), '(?ms)^\[mcp_servers\.revit-\d{4}\]\s*.*?(?=^\[|\z)', '').TrimEnd()
-    }
-    $out = if ($head) { "$head`r`n`r`n" + (Format-TomlSnippet) } else { Format-TomlSnippet }
-    ($out.TrimEnd() + "`r`n") | Set-Content $path -Encoding UTF8
-    return $true
-}
+function Format-JsonSnippet { ConvertTo-Json -InputObject ([ordered]@{ mcpServers = $entries }) -Depth 8 }
 
 Info "[3/3] Configuring MCP client(s): $($Client -join ', ')"
 if ($NoClientConfig -or -not $serverIndex) {
@@ -281,7 +224,7 @@ if ($NoClientConfig -or -not $serverIndex) {
     Write-Host "JSON clients (Claude / Gemini / Cursor) - add under `"mcpServers`":" -ForegroundColor Yellow
     Write-Host (Format-JsonSnippet) -ForegroundColor White
     Write-Host "OpenAI Codex (~/.codex/config.toml):" -ForegroundColor Yellow
-    Write-Host (Format-TomlSnippet) -ForegroundColor White
+    Write-Host (Format-TomlSnippet $entries) -ForegroundColor White
 }
 else {
     foreach ($c in ($Client | Select-Object -Unique)) {
@@ -290,11 +233,18 @@ else {
         if (-not (Test-Path $dir) -and -not (Test-Path $t.path)) {
             Warn "$($t.label): config folder not found ($dir) - is it installed? Creating it anyway."
         }
-        $existed = Test-Path $t.path
-        $ok = if ($t.format -eq "toml") { Set-TomlClientConfig $t.path } else { Set-JsonClientConfig $t.path }
-        if ($ok) {
-            Good "$($t.label): wrote $($installed.Count) entr$(if($installed.Count -eq 1){'y'}else{'ies'}) -> $($t.path)"
-            if ($existed) { Good "  (backed up first; your other servers were left unchanged)" }
+        try {
+            $changed = if ($t.format -eq "toml") {
+                Update-TomlServers $t.path $entries -Replace:$ForceClientConfig
+            } else {
+                Update-JsonServers $t.path $entries -Replace:$ForceClientConfig
+            }
+            if ($changed) { Good "$($t.label): updated $($changed -join ', ') -> $($t.path)" }
+            else { Good "$($t.label): kept existing entries. Use -ForceClientConfig to replace them." }
+        } catch {
+            Warn "$($t.label): could not update config. File left unchanged. $($_.Exception.Message)"
+            if ($t.format -eq "toml") { Write-Host (Format-TomlSnippet $entries) }
+            else { Write-Host (Format-JsonSnippet) }
         }
     }
 }

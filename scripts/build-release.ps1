@@ -100,6 +100,7 @@ New-Item -ItemType Directory -Force -Path "$pkgDir/mcp-server/dist" | Out-Null
 Copy-Item "$root/src/McpServer/dist/*.js"         "$pkgDir/mcp-server/dist/" -Force
 Copy-Item "$root/src/McpServer/package.json"      "$pkgDir/mcp-server/"      -Force
 Copy-Item "$root/src/McpServer/package-lock.json" "$pkgDir/mcp-server/"      -Force
+Copy-Item "$root/scripts/client-config.ps1"      "$pkgDir/" -Force
 Copy-Item "$root/scripts/install.ps1"             "$pkgDir/" -Force
 Copy-Item "$root/scripts/uninstall.ps1"           "$pkgDir/" -Force
 
@@ -163,6 +164,7 @@ MCP CLIENTS (default: Claude Desktop)
 
 OPTIONS
   .\install.ps1 -RevitVersions 2027      only a specific version
+  .\install.ps1 -ForceClientConfig     replace entries for installed versions
   .\install.ps1 -NoClientConfig          don't touch any client config
   .\uninstall.ps1                        remove everything
 
@@ -176,7 +178,7 @@ $quickStart | Out-File "$pkgDir/INSTALL.txt" -Encoding utf8
 # when only RevitMCPAddin.dll and index.js were copied.
 
 $required = @(
-    "install.ps1", "uninstall.ps1", "INSTALL.txt",
+    "install.ps1", "uninstall.ps1", "client-config.ps1", "INSTALL.txt",
     "mcp-server/dist/index.js",
     "mcp-server/dist/revitClient.js",
     "mcp-server/dist/recipes.js",
