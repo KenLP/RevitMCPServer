@@ -9,7 +9,8 @@
  */
 import { readFileSync } from "fs";
 import { join } from "path";
-import { randomUUID } from "node:crypto";
+import { READ_ONLY } from "./annotations.js";
+import { createHash, randomUUID } from "node:crypto";
 import { traceHeaders } from "./trace.js";
 // The addin's HttpListener is hard-bound to http://127.0.0.1:<port>/, so a
 // non-loopback REVIT_MCP_HOST can never reach a real addin — the only thing it
@@ -39,6 +40,7 @@ if (!/^20\d\d$/.test(REVIT_VERSION)) {
 const DEFAULT_PORT = 7891 + (parseInt(REVIT_VERSION, 10) - 2026);
 const REVIT_PORT = Number(envValue("REVIT_MCP_PORT") ?? String(DEFAULT_PORT));
 const BASE = `http://${REVIT_HOST}:${REVIT_PORT}`;
+const BATCH_TIMEOUT_MS = Number(envValue("REVIT_MCP_BATCH_TIMEOUT_MS") ?? "300000");
 const TIMEOUT_MS = Number(process.env.REVIT_MCP_TIMEOUT_MS ?? "30000");
 // Opening a model takes tens of seconds, minutes on a first cloud download; the addin imposes no
 // timeout of its own, so open_document gets a long client-side one.
@@ -75,12 +77,50 @@ export function buildHeaders() {
     }
     return headers;
 }
+// Only unresolved writes participate. Successful, intentional repeats remain independent.
+const unresolved = new Map();
+function writeKey(path, body) {
+    if (body.dryRun || READ_ONLY.has("revit_" + body.command))
+        return;
+    const canonical = JSON.stringify(body, (_, v) => v && typeof v === "object" && !Array.isArray(v)
+        ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
+    return createHash("sha256").update(path).update(canonical).digest("hex");
+}
+function unknownResult(requestId) {
+    return { ok: false, requestId, outcome: "unknown", error: {
+            code: "timeout",
+            message: "Revit may have executed this request or may still execute it. Check the model before repeating it.",
+        } };
+}
+async function reconcile(key, id) {
+    try {
+        const res = await fetch(BASE + "/operations/" + encodeURIComponent(id), {
+            headers: buildHeaders(), signal: AbortSignal.timeout(5000),
+        });
+        if (res.status === 200) {
+            const prior = await res.json();
+            if (typeof prior.ok === "boolean") {
+                if (unresolved.get(key) === id)
+                    unresolved.delete(key);
+                return { ...prior, requestId: id };
+            }
+        }
+    }
+    catch { /* Unreachable, pending or evicted: never infer that a write failed. */ }
+    return unknownResult(id);
+}
 async function postJson(path, body, _retried = false, timeoutMs = TIMEOUT_MS) {
+    const key = writeKey(path, body);
+    const prior = key && unresolved.get(key);
+    if (key && prior)
+        return reconcile(key, prior);
+    const id = randomUUID();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const headers = { ...buildHeaders(), ...traceHeaders() };
-        headers["x-request-id"] = randomUUID();
+        headers["x-request-id"] = id;
+        headers["x-mcp-timeout-ms"] = String(timeoutMs);
         const res = await fetch(`${BASE}${path}`, {
             method: "POST",
             headers,
@@ -114,11 +154,16 @@ async function postJson(path, body, _retried = false, timeoutMs = TIMEOUT_MS) {
     }
     catch (err) {
         const name = err?.name;
+        if (name === "AbortError" || controller.signal.aborted) {
+            if (key)
+                unresolved.set(key, id);
+            return unknownResult(id);
+        }
         const message = err instanceof Error ? err.message : String(err);
         return {
             ok: false,
             error: {
-                code: name === "AbortError" ? "timeout" : "transport_error",
+                code: "transport_error",
                 message: `Failed to reach Revit addin at ${BASE}: ${message}`,
             },
         };
@@ -143,7 +188,7 @@ export function callRevitBatch(steps, stopOnError = true, dryRun = false, approv
         body.dryRun = true;
     if (approvalToken)
         body.approvalToken = approvalToken;
-    return postJson("/mcp/batch", body);
+    return postJson("/mcp/batch", body, false, BATCH_TIMEOUT_MS);
 }
 /** Common helper to convert a Revit envelope into the MCP tool result shape. */
 export function envelopeToToolResult(envelope) {

@@ -46,6 +46,7 @@ public sealed class WriteGateOptions
 /// </summary>
 public sealed record RequestMeta(string? RequestId, string? Client, string? Trace, string? ApprovalToken = null)
 {
+    public long? DeadlineTicks { get; init; }
     public static readonly RequestMeta None = new(null, null, null);
 }
 

@@ -42,6 +42,7 @@ public sealed class McpHttpServer
 
     private readonly int _port;
     private readonly RevitMCPExternalEventHandler _handler;
+    private readonly OperationHistory _operations = new();
     private readonly string? _authToken;
     private readonly AuditLog? _audit;
     private readonly DialogMonitor? _dialogs;
@@ -160,6 +161,19 @@ public sealed class McpHttpServer
                 return;
             }
 
+            if (method == "GET" && path.StartsWith("/operations/", StringComparison.Ordinal))
+            {
+                if (_authToken is null)
+                {
+                    await WriteJsonAsync(response, 403, JsonResult.Error("unauthorized", "Operation lookup requires authentication."));
+                    return;
+                }
+                var previous = _operations.Get(Uri.UnescapeDataString(path["/operations/".Length..]));
+                await WriteJsonAsync(response, previous is null ? 404 : 200,
+                    previous ?? JsonResult.Error("not_found", "No completed result available. Do not assume the operation failed."));
+                return;
+            }
+
             if (method == "GET" && path == "/commands")
             {
                 var arr = new JsonArray();
@@ -232,12 +246,27 @@ public sealed class McpHttpServer
                     return;
                 }
 
+                long? deadline = null;
+                if (request.Headers["X-MCP-Timeout-Ms"] is string raw)
+                {
+                    if (!int.TryParse(raw, out var ms) || ms <= 0)
+                    {
+                        await WriteJsonAsync(response, 400, JsonResult.Error("bad_request", "Expected positive X-MCP-Timeout-Ms."));
+                        return;
+                    }
+                    deadline = Environment.TickCount64 + ms;
+                }
+                if (!_operations.Begin(requestId))
+                {
+                    await WriteJsonAsync(response, 409, JsonResult.Error("duplicate_request", "Request ID already used. Look up the operation."));
+                    return;
+                }
                 _metrics.IncInFlight();
                 var sw = Stopwatch.StartNew();
                 try
                 {
                     var meta = new RequestMeta(requestId,
-                        Header(request, "X-MCP-Client", 64), Header(request, "X-MCP-Trace", 128));
+                        Header(request, "X-MCP-Client", 64), Header(request, "X-MCP-Trace", 128)) { DeadlineTicks = deadline };
                     if (path == "/mcp")
                         await HandleSingleAsync(request, response, meta).ConfigureAwait(false);
                     else
@@ -246,6 +275,7 @@ public sealed class McpHttpServer
                 finally
                 {
                     sw.Stop();
+                    _operations.Finish(requestId, null);
                     _metrics.DecInFlight();
                     var ok = response.StatusCode == 200;
                     _metrics.Record(ok, sw.ElapsedMilliseconds);
@@ -335,12 +365,12 @@ public sealed class McpHttpServer
             "unauthorized"                        => 401,
             "not_signed_in"                       => 403,
             "unknown_command" or "not_found"      => 404,
-            "timeout" or "cancelled"              => 408,
+            "expired" or "timeout" or "cancelled"              => 408,
             "name_collision" or "system_family"
               or "ambiguous_selection"
               or "approval_mismatch" or "confirmation_required"
               or "not_supported" or "never_saved"
-              or "already_exists" or "active_document" => 409,
+              or "document_changed" or "already_exists" or "active_document" => 409,
             "approval_required"                   => 428,
             "payload_too_large"                   => 413,
             "overloaded"                          => 503,
@@ -430,6 +460,7 @@ public sealed class McpHttpServer
             result = JsonResult.Error("dispatch_failed", ex.Message, ex.GetType().FullName);
         }
 
+        _operations.Finish(meta.RequestId!, result);
         await WriteJsonAsync(response, StatusForResult(result), result).ConfigureAwait(false);
     }
 
@@ -465,6 +496,7 @@ public sealed class McpHttpServer
             result = JsonResult.Error("dispatch_failed", ex.Message, ex.GetType().FullName);
         }
 
+        _operations.Finish(meta.RequestId!, result);
         await WriteJsonAsync(response, StatusForResult(result), result).ConfigureAwait(false);
     }
 
@@ -578,6 +610,7 @@ public sealed class McpHttpServer
             result = JsonResult.Error("dispatch_failed", ex.Message, ex.GetType().FullName);
         }
 
+        _operations.Finish(meta.RequestId!, result);
         await WriteJsonAsync(response, StatusForResult(result), result).ConfigureAwait(false);
     }
 

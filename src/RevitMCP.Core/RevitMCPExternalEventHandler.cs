@@ -110,8 +110,44 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         return pending.Completion.Task;
     }
 
+    // Only the UI thread touches Document. HTTP threads see an opaque activation epoch.
+    private Document? _observed;
+    private volatile object _epoch = new();
+
+    public void RefreshDocument(UIApplication app)
+    {
+        var current = app.ActiveUIDocument?.Document;
+        if (_observed is null ? current is null : _observed.IsValidObject && _observed.Equals(current))
+            return;
+        _observed = current;
+        _epoch = new object();
+    }
+
+    private JsonObject Dispatch(UIApplication app, PendingRequest req, List<long> stepMs, out JsonObject? approval)
+    {
+        approval = null;
+        RefreshDocument(app);
+        if (req.Meta?.DeadlineTicks is long deadline && Environment.TickCount64 >= deadline)
+            return JsonResult.Error("expired", "Request expired before execution. Nothing ran.");
+        bool writes = NeedsApproval(req);
+        if (writes && req.Epoch != _epoch)
+            return JsonResult.Error("document_changed", "Active document changed while queued. Check the target before retrying.");
+
+        var binding = _approvals is not null && writes ? Binding(app, req) : null;
+        var refused = binding is not null && !req.DryRun ? CheckApproval(binding, req, out approval) : null;
+        var result = refused ?? req.Kind switch
+        {
+            RequestKind.Single => RunSingle(app, req.CommandName, req.Parameters, req.DryRun),
+            RequestKind.Batch => RunBatch(app, req.Steps!, req.StopOnError, req.DryRun, stepMs),
+            _ => JsonResult.Error("internal", "Unknown request kind."),
+        };
+        if (binding is not null && req.DryRun) approval = IssueApproval(binding, result);
+        return result;
+    }
+
     private void Enqueue(PendingRequest req)
     {
+        req.Epoch = _epoch;
         _queue.Enqueue(req);
         // Raise() is documented as safe to call from any thread.
         _externalEvent?.Raise();
@@ -130,21 +166,15 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
             JsonObject? approval = null;
             try
             {
-                // preview_required: bind the request BEFORE it runs (a command may touch its params).
-                var binding = _approvals is not null && NeedsApproval(req) ? Binding(app, req) : null;
-                var refused = binding is not null && !req.DryRun ? CheckApproval(binding, req, out approval) : null;
-                result = refused ?? req.Kind switch
-                {
-                    RequestKind.Single => RunSingle(app, req.CommandName, req.Parameters, req.DryRun),
-                    RequestKind.Batch  => RunBatch(app, req.Steps!, req.StopOnError, req.DryRun, stepMs),
-                    _ => JsonResult.Error("internal", "Unknown request kind."),
-                };
-                if (binding is not null && req.DryRun) approval = IssueApproval(binding, result);
+                result = Dispatch(app, req, stepMs, out approval);
             }
             catch (Exception ex)
             {
                 result = JsonResult.Error("command_failed", ex.Message, ex.GetType().FullName);
             }
+            // Publish document changes before a sequential caller can enqueue its next write.
+            try { RefreshDocument(app); }
+            catch { _epoch = new object(); }
             sw.Stop();
 
             // Audit after the result is final; it can never change or fail the result.
@@ -667,6 +697,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
 
     private sealed class PendingRequest
     {
+        public object? Epoch { get; set; }
         public RequestKind Kind { get; }
         public string CommandName { get; }
         public JsonObject Parameters { get; }
