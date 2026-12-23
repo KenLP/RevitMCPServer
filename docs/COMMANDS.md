@@ -820,7 +820,12 @@ Response (rolled back):
 }
 ```
 
-`stopOnError: false` continues after failures, commits the successful steps,
+With `stopOnError: false`, each model write runs in a separate subtransaction,
+including during a dry-run. A command that throws loses its changes before the
+next step runs. If isolation or rollback fails the entire batch aborts. A command
+that returns success with item-level errors keeps its own partial-success policy.
+The parent transaction still produces one Undo entry. The batch continues after
+recoverable step failures, commits the successful steps,
 and reports `hadFailures: true`.
 
 ---
