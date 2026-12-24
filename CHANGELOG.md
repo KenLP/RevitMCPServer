@@ -6,14 +6,41 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.8.46] — 2026-12-24: writes stay in the right model
+
 ### Changed
 
-- Queued writes and active-document file operations now reject a changed
-  document (409 `document_changed`). The optional `X-MCP-Timeout-Ms` header
-  enables expiry before dispatch (408 `expired`). Use unique request IDs
-  to avoid 409 `duplicate_request`. Authenticated `GET /operations/{id}`
-  distinguishes pending (202), completed (200) and unavailable (404) results.
-  See [request recovery](docs/ARCHITECTURE.md#request-recovery).
+- **Queued writes and active-document file operations reject a changed document.** If the active
+  document changes while a model write, `save_document`, `save_as`, `export_ifc` or `export_view_pdf`
+  waits in the queue, the call returns 409 `document_changed` and nothing runs. Before, it ran in
+  whichever document was active by then.
+- **A request can expire before it runs.** The optional `X-MCP-Timeout-Ms` header sets how long it may
+  wait; after that it returns 408 `expired` and nothing runs. The bridge sends its own timeout, so a
+  write still queued when the bridge gives up no longer runs later. Without the header there is no limit,
+  as before.
+- **Request IDs must be unique.** Reusing the ID of a pending or retained request returns 409
+  `duplicate_request`. Clients that do not send `X-Request-Id` are not affected.
+- **The bridge waits up to 5 minutes for a batch** (`REVIT_MCP_BATCH_TIMEOUT_MS`, default 300000).
+- **The installer keeps existing client entries** and only adds missing ones. `-ForceClientConfig`
+  replaces them. New Codex entries allow 960 seconds for a tool call.
+
+### Added
+
+- **Look up a request after a timeout.** Authenticated `GET /operations/{id}` returns 202 while it is
+  pending, 200 with the original result, or 404 when no result is available. After a timeout the
+  bridge returns `outcome: "unknown"` with the `requestId`. Repeating the same write then returns the
+  first result (`reconciled: true`) instead of writing twice. See
+  [request recovery](docs/ARCHITECTURE.md#request-recovery).
+
+### Fixed
+
+- **A failed step in a batch with `stopOnError: false` no longer leaves changes behind.** Each model
+  write runs in its own subtransaction, in a dry-run too, so a step that fails is undone before the next
+  one starts. The batch is still one Undo entry.
+- **Installing or uninstalling no longer damages a client configuration.** The old edit could leave an
+  invalid Codex `config.toml`. A file the installer cannot edit safely is left alone and the snippet is
+  printed.
+- **Uninstalling one Revit version keeps the shared bridge and the entries of the other versions.**
 
 ## [0.8.45] — 2026-12-17: rooms in a chosen phase
 
