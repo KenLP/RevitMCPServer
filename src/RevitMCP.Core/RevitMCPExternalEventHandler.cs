@@ -335,6 +335,13 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                 var ctx = BuildContext(app, step.Parameters, dryRun, scans);
                 var swStep = Stopwatch.StartNew();
 
+                // Keep a single parent transaction (one Undo). A failed command may already
+                // have changed the document, even if its own atomic flag is set.
+                using var isolated = !stopOnError && cmd.Execution == ExecutionKind.ModelWrite
+                    ? new SubTransaction(doc) : null;
+                if (isolated != null && isolated.Start() != TransactionStatus.Started)
+                    throw new InvalidOperationException($"Cannot isolate batch step {i}.");
+
                 JsonObject stepEnvelope;
                 try
                 {
@@ -349,6 +356,8 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                 catch (RevitCommandException ex)
                 {
                     stepMs?.Add(swStep.ElapsedMilliseconds);
+                    // Failure to restore this step must escape both handlers and abort the parent.
+                    RollBackStep(isolated, i);
                     hadFailure = true;
                     stepEnvelope = Failed(ex);
                     stepEnvelope["index"] = i;
@@ -375,6 +384,8 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                 catch (Exception ex)
                 {
                     stepMs?.Add(swStep.ElapsedMilliseconds);
+                    // Failure to restore this step must escape both handlers and abort the parent.
+                    RollBackStep(isolated, i);
                     hadFailure = true;
                     stepEnvelope = JsonResult.Error("step_failed", ex.Message, ex.GetType().FullName);
                     stepEnvelope["index"] = i;
@@ -398,6 +409,8 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                     }
                     continue;
                 }
+                if (isolated != null && isolated.Commit() != TransactionStatus.Committed)
+                    throw new InvalidOperationException($"Cannot commit isolated batch step {i}.");
                 stepEnvelope["index"] = i;
                 stepEnvelope["command"] = step.CommandName;
                 results.Add(stepEnvelope);
@@ -453,6 +466,12 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         if (dryRun) batchResult["dryRun"] = true;
         if (!dryRun) CommitFailures.Annotate(batchResult, recorder.Failures);
         return batchResult;
+    }
+
+    private static void RollBackStep(SubTransaction? step, int index)
+    {
+        if (step != null && step.RollBack() != TransactionStatus.RolledBack)
+            throw new InvalidOperationException($"Cannot roll back batch step {index}.");
     }
 
     private static JsonObject Failed(RevitCommandException ex)
