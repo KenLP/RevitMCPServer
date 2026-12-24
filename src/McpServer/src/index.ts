@@ -218,9 +218,10 @@ server.tool("revit_save_as",
 server.tool("revit_close_document",
   "Close an open document that is NOT the active one, by path. Revit's API cannot close the active document " +
   "(active_document) until another model is active; stopping Revit ends the session. A path that is not open " +
-  "returns closed:false, wasOpen:false. Changes are discarded unless save is true.", {
+  "returns closed:false, wasOpen:false. Unsaved changes require save:true or discard:true. Dry-run reports isModified and wouldDiscard.", {
   path: z.string().describe("Path of the open document."),
-  save: z.boolean().optional().describe("Save changes first. Default false."),
+  save: z.boolean().optional().describe("Save changes first. False does not authorize discarding changes."),
+  discard: z.boolean().optional().describe("Explicitly discard all unsaved changes. Mutually exclusive with save:true."),
   dryRun: dryRunField,
 }, fwdLong("close_document"));
 

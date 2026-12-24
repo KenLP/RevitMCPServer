@@ -302,14 +302,14 @@ Its decision logic is tested without Revit: `powershell -File scripts/tests/laun
 ## Saving, closing and exporting without the UI
 
 Four document commands complete the unattended loop, and `export_ifc` feeds tools that read IFC.
-All are UI actions: they run outside a transaction, a dry-run does nothing, and they cannot share a
+All are UI actions: they run outside a transaction, a dry-run performs no file operation, and they cannot share a
 batch with model writes. Each returns the `dialogs` Revit raised, like `open_document`.
 
 | Command | What it does |
 |---|---|
 | `save_document` | Saves the active document to its own file |
 | `save_as` | Saves to a new `.rvt`; the open document then **is** that file. `overwrite` (default false), `maxBackups` (default 1) |
-| `close_document` | Closes an open document by `path`. `save` defaults to false. A path that is not open returns `wasOpen: false` |
+| `close_document` | Closes an open document by `path`. Unsaved changes require `save:true` or `discard:true`. Dry-run reports `isModified` and `wouldDiscard`. A path that is not open returns `wasOpen: false` |
 | `new_document` | Creates a project from a template, saves it to `path` and activates it |
 | `export_ifc` | Writes an IFC file: `outputPath`, `ifcVersion` (default `IFC4`), `viewId`, `exportBaseQuantities`, `spaceBoundaryLevel`, `wallAndColumnSplitting`, `overwrite` (default true) |
 

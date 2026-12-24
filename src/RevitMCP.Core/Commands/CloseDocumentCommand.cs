@@ -13,6 +13,8 @@ namespace RevitMCPAddin.Commands;
 ///   - path: string, required — the document to close; there is no default to the active document
 ///   - save: bool, default false — save changes first
 ///
+///   - discard: bool, default false — explicitly discard unsaved changes instead of saving
+///
 /// Idempotent: a path that is not open returns closed:false, wasOpen:false.
 /// Local, non-workshared files only.
 /// </summary>
@@ -29,7 +31,8 @@ public sealed class CloseDocumentCommand : IRevitCommand
         var target = ctx.App.Application.Documents.Cast<Document>()
             .FirstOrDefault(d => !d.IsLinked && OpenRequest.SamePath(d.PathName, request.Path));
         if (target is null)
-            return Result(request.Path, closed: false, wasOpen: false, saved: false, new JsonArray());
+            return ctx.DryRun ? Preview(request, false, false)
+                : Result(request.Path, closed: false, wasOpen: false, saved: false, new JsonArray());
 
         if (ctx.App.ActiveUIDocument?.Document is { } active && active.Equals(target))
             throw new RevitCommandException("active_document",
@@ -37,7 +40,10 @@ public sealed class CloseDocumentCommand : IRevitCommand
                 "to end the session, stop Revit by process id.");
         DocumentSaving.RequireLocal(target);
 
-        var saved = request.Save && target.IsModified;
+        var modified = target.IsModified;
+        if (ctx.DryRun) return Preview(request, true, modified);
+        request.RequireDecision(modified);
+        var saved = request.Save && modified;
         using var watch = DialogWatch.Start(ctx);
         bool closed;
         try
@@ -52,7 +58,25 @@ public sealed class CloseDocumentCommand : IRevitCommand
             throw new RevitCommandException("close_failed",
                 $"Revit did not close the document: saving failed or an add-in cancelled the close.{watch.ErrorSuffix()}");
 
-        return Result(request.Path, closed: true, wasOpen: true, saved, watch.EventsJson());
+        var result = Result(request.Path, closed: true, wasOpen: true, saved, watch.EventsJson());
+        result["discarded"] = modified && request.Discard;
+        return result;
+    }
+
+    private static JsonObject Preview(CloseRequest request, bool open, bool modified)
+    {
+        var result = Result(request.Path, false, open, false, new JsonArray());
+        result["dryRun"] = true;
+        result["skipped"] = true;
+        result["committed"] = false;
+        result["isModified"] = modified;
+        result["wouldDiscard"] = modified && request.Discard;
+        result["changeSummary"] = !open ? "Document is not open."
+            : !modified ? "Would close without losing changes."
+            : request.Save ? "Would save all changes before closing."
+            : request.Discard ? "Would discard all changes since the last save and close."
+            : "Close blocked: use save:true to keep all changes or discard:true to lose all unsaved changes.";
+        return result;
     }
 
     private static JsonObject Result(string path, bool closed, bool wasOpen, bool saved, JsonArray dialogs) => new()

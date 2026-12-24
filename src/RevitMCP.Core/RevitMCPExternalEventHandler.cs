@@ -196,7 +196,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
             // A UI action cannot be previewed by rollback — there's no model
             // change to undo and the UI effect can't be reverted. In dry-run
             // we therefore report a no-op instead of mutating UI state.
-            if (dryRun && command.Execution == ExecutionKind.UiAction)
+            if (dryRun && command.Execution == ExecutionKind.UiAction && command is not CloseDocumentCommand)
             {
                 return JsonResult.Success(new JsonObject
                 {
@@ -309,7 +309,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
                 var (step, cmd) = resolved[i];
 
                 // Dry-run skips UI actions — they cannot be rolled back.
-                if (dryRun && cmd.Execution == ExecutionKind.UiAction)
+                if (dryRun && cmd.Execution == ExecutionKind.UiAction && cmd is not CloseDocumentCommand)
                 {
                     var skipEnv = JsonResult.Success(new JsonObject
                     {
