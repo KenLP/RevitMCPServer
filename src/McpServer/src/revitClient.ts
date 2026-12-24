@@ -56,6 +56,7 @@ export interface RevitEnvelope {
   ok: boolean;
   requestId?: string;
   outcome?: "unknown";
+  reconciled?: boolean;
   data?: unknown;
   error?: { code: string; message: string; type?: string };
   // Dry-run responses:
@@ -123,6 +124,7 @@ const unresolved = new Map<string, string>();
 
 function writeKey(path: string, body: Record<string, unknown>): string | undefined {
   if (body.dryRun || READ_ONLY.has("revit_" + body.command)) return;
+  if (Array.isArray(body.steps) && body.steps.every(step => READ_ONLY.has("revit_" + step.command))) return;
   const canonical = JSON.stringify(body, (_, v) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
@@ -136,19 +138,35 @@ function unknownResult(requestId: string): RevitEnvelope {
   } };
 }
 
-async function reconcile(key: string, id: string): Promise<RevitEnvelope> {
+async function reconcile(key: string, id: string, refreshed = false): Promise<RevitEnvelope> {
   try {
     const res = await fetch(BASE + "/operations/" + encodeURIComponent(id), {
       headers: buildHeaders(), signal: AbortSignal.timeout(5000),
     });
+    if (res.status === 401 && !refreshed) {
+      const fresh = readTokenFile();
+      if (fresh) {
+        _authToken = fresh;
+        return reconcile(key, id, true);
+      }
+    }
+    if (res.status === 404) {
+      // Evicted or restarted: warn on this call. Only a subsequent call may POST again.
+      if (unresolved.get(key) === id) unresolved.delete(key);
+      return { ok: false, requestId: id, outcome: "unknown", error: {
+        code: "timeout",
+        message: "The previous result is unavailable. Check the original model before retrying. The next call will send a new request.",
+      } };
+    }
     if (res.status === 200) {
       const prior = await res.json() as RevitEnvelope;
       if (typeof prior.ok === "boolean") {
         if (unresolved.get(key) === id) unresolved.delete(key);
-        return { ...prior, requestId: id };
+        return { ...prior, requestId: id, reconciled: true };
       }
     }
-  } catch { /* Unreachable, pending or evicted: never infer that a write failed. */ }
+  } catch { /* Preserve the outstanding write on a transport failure. */ }
+  // 202 pending, failed authentication or invalid response: keep the reservation.
   return unknownResult(id);
 }
 

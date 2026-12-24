@@ -27,8 +27,13 @@ internal sealed class OperationHistory
         }
     }
 
-    public JsonObject? Get(string id)
+    // One snapshot: completion must never race a pair of separate pending / result checks.
+    public (int Status, JsonObject? Result) Lookup(string id)
     {
-        lock (_completed) return _completed.GetValueOrDefault(id);
+        lock (_completed)
+        {
+            if (_completed.TryGetValue(id, out var result)) return (200, result);
+            return (_pending.Contains(id) ? 202 : 404, null);
+        }
     }
 }

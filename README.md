@@ -884,6 +884,7 @@ Batches add `committed`, `count`, `hadFailures`, `results[]`. See
 | ----------------------- | ------------- | ----------------- | ------------------------------------------ |
 | `REVIT_MCP_PORT`        | Revit + Node  | auto (see below)  | HTTP port — override the auto-assigned port |
 | `REVIT_MCP_HOST`        | Node only     | `127.0.0.1`       | Loopback only (`127.0.0.1`/`localhost`/`::1`) — anything else refuses to start |
+| `REVIT_MCP_BATCH_TIMEOUT_MS` | Node only | `300000` | Batch HTTP timeout in ms. See [request recovery](docs/ARCHITECTURE.md#request-recovery). |
 | `REVIT_MCP_TIMEOUT_MS`  | Node only     | `30000`           | Per-tool-call HTTP timeout                 |
 | `REVIT_MCP_AUTH_TOKEN`  | Node only     | (auto-read)       | Override: use this token instead of file    |
 | `REVIT_MCP_VERSION`     | Node only     | `2026`            | Revit version (for token file + auto-port)  |

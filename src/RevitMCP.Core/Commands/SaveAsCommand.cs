@@ -19,6 +19,7 @@ namespace RevitMCPAddin.Commands;
 public sealed class SaveAsCommand : IRevitCommand
 {
     public string Name => "save_as";
+    public bool RequiresSameDocument => true;
     public bool IsReadOnly => false;
     public string RiskLevel => "high"; // can overwrite a file on disk
     public ExecutionKind Execution => ExecutionKind.UiAction;

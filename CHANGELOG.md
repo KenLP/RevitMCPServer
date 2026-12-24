@@ -6,6 +6,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Queued writes and active-document file operations now reject a changed
+  document (409 `document_changed`). The optional `X-MCP-Timeout-Ms` header
+  enables expiry before dispatch (408 `expired`). Use unique request IDs
+  to avoid 409 `duplicate_request`. Authenticated `GET /operations/{id}`
+  distinguishes pending (202), completed (200) and unavailable (404) results.
+  See [request recovery](docs/ARCHITECTURE.md#request-recovery).
+
 ## [0.8.45] — 2026-12-17: rooms in a chosen phase
 
 ### Added

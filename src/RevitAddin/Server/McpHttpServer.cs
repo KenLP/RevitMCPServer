@@ -168,9 +168,11 @@ public sealed class McpHttpServer
                     await WriteJsonAsync(response, 403, JsonResult.Error("unauthorized", "Operation lookup requires authentication."));
                     return;
                 }
-                var previous = _operations.Get(Uri.UnescapeDataString(path["/operations/".Length..]));
-                await WriteJsonAsync(response, previous is null ? 404 : 200,
-                    previous ?? JsonResult.Error("not_found", "No completed result available. Do not assume the operation failed."));
+                var id = Uri.UnescapeDataString(path["/operations/".Length..]);
+                var (status, previous) = _operations.Lookup(id);
+                await WriteJsonAsync(response, status, previous ?? (status == 202
+                    ? new JsonObject { ["status"] = "pending", ["requestId"] = id }
+                    : JsonResult.Error("not_found", "No retained result. Check the model before retrying.")));
                 return;
             }
 
@@ -418,6 +420,11 @@ public sealed class McpHttpServer
         return clean.Length <= max ? clean : clean.Substring(0, max);
     }
 
+    // Never retain pure reads (especially base64 view images) or previews.
+    private bool RetainResult(string name) =>
+        _handler.Registry.TryGet(name, out var command) && command is not null &&
+        (!command.IsReadOnly || command.RequiresSameDocument);
+
     private async Task HandleSingleAsync(HttpListenerRequest request, HttpListenerResponse response,
         RequestMeta meta)
     {
@@ -460,7 +467,7 @@ public sealed class McpHttpServer
             result = JsonResult.Error("dispatch_failed", ex.Message, ex.GetType().FullName);
         }
 
-        _operations.Finish(meta.RequestId!, result);
+        if (!dryRun && RetainResult(commandName)) _operations.Finish(meta.RequestId!, result);
         await WriteJsonAsync(response, StatusForResult(result), result).ConfigureAwait(false);
     }
 
@@ -496,7 +503,8 @@ public sealed class McpHttpServer
             result = JsonResult.Error("dispatch_failed", ex.Message, ex.GetType().FullName);
         }
 
-        _operations.Finish(meta.RequestId!, result);
+        if (!dryRun && steps!.Any(step => RetainResult(step.CommandName)))
+            _operations.Finish(meta.RequestId!, result);
         await WriteJsonAsync(response, StatusForResult(result), result).ConfigureAwait(false);
     }
 
@@ -610,7 +618,8 @@ public sealed class McpHttpServer
             result = JsonResult.Error("dispatch_failed", ex.Message, ex.GetType().FullName);
         }
 
-        _operations.Finish(meta.RequestId!, result);
+        if (!dryRun && steps!.Any(step => RetainResult(step.CommandName)))
+            _operations.Finish(meta.RequestId!, result);
         await WriteJsonAsync(response, StatusForResult(result), result).ConfigureAwait(false);
     }
 

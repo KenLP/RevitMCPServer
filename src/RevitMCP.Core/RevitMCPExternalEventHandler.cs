@@ -129,11 +129,10 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         RefreshDocument(app);
         if (req.Meta?.DeadlineTicks is long deadline && Environment.TickCount64 >= deadline)
             return JsonResult.Error("expired", "Request expired before execution. Nothing ran.");
-        bool writes = NeedsApproval(req);
-        if (writes && req.Epoch != _epoch)
+        if (req.Epoch != _epoch && RequiresSameDocument(req))
             return JsonResult.Error("document_changed", "Active document changed while queued. Check the target before retrying.");
 
-        var binding = _approvals is not null && writes ? Binding(app, req) : null;
+        var binding = _approvals is not null && NeedsApproval(req) ? Binding(app, req) : null;
         var refused = binding is not null && !req.DryRun ? CheckApproval(binding, req, out approval) : null;
         var result = refused ?? req.Kind switch
         {
@@ -505,6 +504,15 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         req.Kind == RequestKind.Single
             ? IsModelWrite(req.CommandName)
             : req.Steps?.Any(st => IsModelWrite(st.CommandName)) == true;
+
+    private bool RequiresSameDocument(PendingRequest req)
+    {
+        bool Bound(string name) =>
+            _registry.TryGet(name, out var command) && command?.RequiresSameDocument == true;
+        return req.Kind == RequestKind.Single
+            ? Bound(req.CommandName)
+            : req.Steps?.Any(step => Bound(step.CommandName)) == true;
+    }
 
     private bool IsModelWrite(string name) =>
         _registry.TryGet(name, out var cmd) && cmd?.Execution == ExecutionKind.ModelWrite;
