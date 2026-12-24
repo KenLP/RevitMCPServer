@@ -6,6 +6,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+- Operation responses report partial writes and uncertain file outcomes. Failed previews explain why approval was withheld.
+
 ## [0.8.46] — 2026-12-24: writes stay in the right model
 
 ### Changed

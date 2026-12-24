@@ -168,11 +168,7 @@ public sealed class McpHttpServer
                     await WriteJsonAsync(response, 403, JsonResult.Error("unauthorized", "Operation lookup requires authentication."));
                     return;
                 }
-                var id = Uri.UnescapeDataString(path["/operations/".Length..]);
-                var (status, previous) = _operations.Lookup(id);
-                await WriteJsonAsync(response, status, previous ?? (status == 202
-                    ? new JsonObject { ["status"] = "pending", ["requestId"] = id }
-                    : JsonResult.Error("not_found", "No retained result. Check the model before retrying.")));
+                await WriteOperationLookupAsync(response, path, _operations);
                 return;
             }
 
@@ -666,6 +662,13 @@ public sealed class McpHttpServer
                 JsonResult.Error("bad_json", ex.Message)).ConfigureAwait(false);
             return null;
         }
+    }
+
+    internal static Task WriteOperationLookupAsync(HttpListenerResponse response, string path, OperationHistory history)
+    {
+        var id = Uri.UnescapeDataString(path["/operations/".Length..]);
+        var (status, body) = history.Lookup(id);
+        return WriteJsonAsync(response, status, body);
     }
 
     private static async Task WriteJsonAsync(HttpListenerResponse response, int statusCode, JsonObject body)

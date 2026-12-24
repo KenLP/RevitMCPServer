@@ -582,7 +582,11 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
     /// </summary>
     private JsonObject? IssueApproval(string binding, JsonObject result)
     {
-        if (!OperationOutcome.CanApprove(result)) return null;
+        if (!OperationOutcome.CanApprove(result))
+        {
+            result["approvalWithheld"] = "preview_has_failures";
+            return null;
+        }
         var (token, expires) = _approvals!.Issue(binding);
         var target = result["data"] as JsonObject ?? result;
         target["approvalToken"] = token;

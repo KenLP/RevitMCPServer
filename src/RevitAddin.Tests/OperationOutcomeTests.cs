@@ -35,6 +35,12 @@ public class OperationOutcomeTests
     [Theory]
     [InlineData("verify_failed", true, "rolled_back")]
     [InlineData("verify_failed", false, "committed")]
+    [InlineData("create_failed", false, "unknown")]
+    [InlineData("save_failed", false, "unknown")]
+    [InlineData("close_failed", false, "unknown")]
+    [InlineData("open_failed", false, "unknown")]
+    [InlineData("export_failed", false, "unknown")]
+    [InlineData("unsaved_changes", false, "not_run")]
     [InlineData("expired", true, "not_run")]
     [InlineData("dispatch_failed", false, "unknown")]
     [InlineData("batch_aborted", true, "rolled_back")]
@@ -44,6 +50,21 @@ public class OperationOutcomeTests
         OperationOutcome.Annotate(result, batch, false);
         Assert.Equal(expected, result["outcome"]!.GetValue<string>());
         Assert.Equal(batch, result.ContainsKey("failedSteps"));
+    }
+
+    [Theory]
+    [InlineData("""{"failed":1}""")]
+    [InlineData("""{"results":[{"ok":false}]}""")]
+    [InlineData("""{"targets":[{"ok":true,"failures":[{}]}]}""")]
+    public void Item_failures_apply_to_single_and_batch(string data)
+    {
+        var single = new JsonObject { ["ok"] = true, ["data"] = Parse(data) };
+        Assert.False(OperationOutcome.CanApprove(single));
+        OperationOutcome.Annotate(single, false, false);
+        Assert.Equal("partial", single["outcome"]!.GetValue<string>());
+        var batch = new JsonObject { ["ok"] = true, ["results"] = new JsonArray(single) };
+        OperationOutcome.Annotate(batch, true, false);
+        Assert.Equal("[0]", batch["failedSteps"]!.ToJsonString());
     }
 
     [Fact]
