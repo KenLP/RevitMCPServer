@@ -366,6 +366,7 @@ are refused with 403 `read_only`, including previews. The entire batch is
 checked before running any step. Selection, zoom and opening a view remain
 available. The default without this setting is `read_write`.
 
+Use `-OpenVia commandline` when launching a model in read-only mode because the add-in blocks `open_document`.
 Set `REVIT_MCP_PROFILE=gpt-read` in the bridge to list twelve inspection tools.
 This preset overrides group selection and excludes batch and document actions.
 It controls discovery only. Use the add-in setting to enforce access for all clients.

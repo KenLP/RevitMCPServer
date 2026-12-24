@@ -10,6 +10,11 @@ public class ReadOnlyAccessTests
     public void Access_is_independent_of_logging()
     {
         Assert.False(AuditConfig.Parse(null).ReadOnly);
+        Assert.True(AuditConfig.Parse("""{"Access":"read_only"}""").ReadOnly);
+        var broken = AuditConfig.Parse("""{"ACCESS":"read_only",}""");
+        Assert.True(broken.ReadOnly);
+        Assert.NotEmpty(broken.Errors);
+        Assert.False(AuditConfig.Parse("""{"enabled":true,}""").ReadOnly);
         Assert.False(AuditConfig.Parse("""{"access":"read_write"}""").ReadOnly);
         Assert.True(AuditConfig.Parse("""{"access":"read_only","enabled":false}""").ReadOnly);
         var invalid = AuditConfig.Parse("""{"access":"typo"}""");

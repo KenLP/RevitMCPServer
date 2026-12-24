@@ -6,6 +6,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+- Added read-only access enforcement and the gpt-read inspection preset. Malformed access settings restrict writes.
+
 ## [0.8.46] — 2026-12-24: writes stay in the right model
 
 ### Changed

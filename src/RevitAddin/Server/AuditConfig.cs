@@ -68,7 +68,13 @@ internal static class AuditConfig
         {
             JsonDocument? doc = null;
             try { doc = JsonDocument.Parse(json!); }
-            catch (JsonException ex) { errors.Add($"{FileName} is not valid JSON ({ex.Message}); using defaults"); }
+            catch (JsonException ex)
+            {
+                readOnly = System.Text.RegularExpressions.Regex.IsMatch(json!, "\\\"access\\\"\\s*:",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                errors.Add($"{FileName} is not valid JSON ({ex.Message}). " +
+                    (readOnly ? "Using read-only access." : "Using defaults."));
+            }
 
             if (doc is not null)
             {
@@ -80,12 +86,15 @@ internal static class AuditConfig
                     else
                     {
                         // An unrecognized explicit access policy must not accidentally grant writes.
-                        if (root.TryGetProperty("access", out _))
-                            readOnly = Choice(root, "access", true, errors, new()
-                            {
-                                ["read_only"] = true,
-                                ["read_write"] = false,
-                            });
+                        foreach (var property in root.EnumerateObject())
+                        {
+                            if (string.Equals(property.Name, "access", StringComparison.OrdinalIgnoreCase))
+                                readOnly |= Choice(root, property.Name, true, errors, new()
+                                {
+                                    ["read_only"] = true,
+                                    ["read_write"] = false,
+                                });
+                        }
                         enabled = Bool(root, "enabled", true, errors);
                         includeReads = Bool(root, "includeReads", false, errors);
 
