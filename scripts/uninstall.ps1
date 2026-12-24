@@ -9,7 +9,7 @@ version it finds it installed in, deletes the MCP server folder, and removes the
 Diagnostic logs are left in place and their location is reported.
 
 .PARAMETER RevitVersions
-Explicit list. Default: every supported version that has the add-in installed.
+Explicit list. Default: all supported years. A partial uninstall keeps the shared server.
 
 .PARAMETER Client
 Which client config(s) to clean. One or more of: claude, gemini, cursor, codex.
@@ -30,6 +30,8 @@ param(
     [string]$ServerInstallDir = "$env:LOCALAPPDATA\RevitMCPServer"
 )
 
+$ErrorActionPreference = "Stop"
+. "$PSScriptRoot/client-config.ps1"
 $SUPPORTED = @(2025, 2026, 2027)
 function Info($m) { Write-Host $m -ForegroundColor Cyan }
 function Good($m) { Write-Host "  OK  $m" -ForegroundColor Green }
@@ -59,7 +61,10 @@ Write-Host ""
 
 # -- 2. Remove the MCP server --------------------------------------------------
 Info "[2/3] Removing the MCP server"
-if (Test-Path $ServerInstallDir) {
+if (@($SUPPORTED | Where-Object { $_ -notin $versions }).Count) {
+    Good "Keeping the shared server for other Revit versions."
+}
+elseif (Test-Path $ServerInstallDir) {
     Remove-Item $ServerInstallDir -Recurse -Force
     Good "Deleted $ServerInstallDir"
 }
@@ -80,32 +85,16 @@ else {
         $t = $CLIENT_TARGETS[$c]
         if (-not (Test-Path $t.path)) { continue }
         try {
-            if ($t.format -eq "toml") {
-                $raw = Get-Content $t.path -Raw
-                $stripped = [regex]::Replace($raw, '(?ms)^\[mcp_servers\.revit-\d{4}\]\s*.*?(?=^\[|\z)', '')
-                if ($stripped -ne $raw) {
-                    Copy-Item $t.path "$($t.path).bak-$(Get-Date -Format yyyyMMdd-HHmmss)" -Force
-                    ($stripped.TrimEnd() + "`r`n") | Set-Content $t.path -Encoding UTF8
-                    Good "$($t.label): removed revit-* tables"
-                }
+            $entries = [ordered]@{}
+            foreach ($ver in $versions) { $entries["revit-$ver"] = $null }
+            $removed = if ($t.format -eq "toml") {
+                Update-TomlServers $t.path $entries -Remove
+            } else {
+                Update-JsonServers $t.path $entries -Remove
             }
-            else {
-                $raw = Get-Content $t.path -Raw | ConvertFrom-Json
-                $servers = $raw.mcpServers
-                if ($servers) {
-                    $toRemove = @($servers.PSObject.Properties.Name | Where-Object { $_ -match '^revit-\d{4}$' })
-                    if ($toRemove.Count -gt 0) {
-                        Copy-Item $t.path "$($t.path).bak-$(Get-Date -Format yyyyMMdd-HHmmss)" -Force
-                        foreach ($k in $toRemove) { $servers.PSObject.Properties.Remove($k) }
-                        # PS 5.1 collapses single-element arrays; keep surviving args as arrays.
-                        $json = $raw | ConvertTo-Json -Depth 8
-                        [regex]::Replace($json, '("args":\s*)"([^"]*)"', '$1["$2"]') | Set-Content $t.path -Encoding UTF8
-                        Good "$($t.label): removed $($toRemove -join ', ')"
-                    }
-                }
-            }
+            if ($removed) { Good "$($t.label): removed $($removed -join ', ')" }
         }
-        catch { Warn "$($t.label): could not parse config - left untouched." }
+        catch { Warn "$($t.label): config unchanged. $($_.Exception.Message)" }
     }
 }
 Write-Host ""

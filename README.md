@@ -456,8 +456,18 @@ client with `-Client` (one or more of `claude`, `gemini`, `cursor`, `codex`):
 .\install.ps1 -Client claude,gemini,cursor,codex # all of them
 ```
 
-Each client's config is merged in place (backed up first), leaving its other
-servers untouched:
+The installer adds missing servers and leaves existing entries as configured.
+Use `-ForceClientConfig` to replace entries for the selected Revit years,
+including their child tables. A changed file gets a backup. New Codex entries
+allow 960 seconds for a tool call, including opening a model. For an existing
+entry, adjust `tool_timeout_sec` manually to retain your other settings.
+A version-specific uninstall keeps the shared bridge for the remaining versions.
+
+The installer edits table-form Codex entries. If it detects multi-line strings
+or inline server definitions it leaves the file untouched and prints the snippet
+for manual configuration. Keep `client-config.ps1` alongside both scripts.
+
+Client config locations:
 
 | Client | Config file | Format |
 | ------ | ----------- | ------ |
