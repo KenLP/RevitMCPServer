@@ -63,6 +63,9 @@ public interface IRevitCommand
     /// </summary>
     ExecutionKind Execution => IsReadOnly ? ExecutionKind.ReadOnly : ExecutionKind.ModelWrite;
 
+    /// <summary>Reject queued work if its active document changed. Independent of write approval.</summary>
+    bool RequiresSameDocument => Execution == ExecutionKind.ModelWrite;
+
     /// <summary>
     /// No effect any more: the dispatcher now dismisses warnings at every commit and returns them in
     /// <c>revitWarnings</c> (see <c>CommitFailures</c>). Kept so packs that still set it build.

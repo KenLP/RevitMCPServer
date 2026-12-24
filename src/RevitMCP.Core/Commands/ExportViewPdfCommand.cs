@@ -19,6 +19,7 @@ namespace RevitMCPAddin.Commands;
 public sealed class ExportViewPdfCommand : IRevitCommand
 {
     public string Name => "export_view_pdf";
+    public bool RequiresSameDocument => true;
     public bool IsReadOnly => true; // no model changes
 
     public JsonNode? Execute(CommandContext ctx)

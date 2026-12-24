@@ -166,6 +166,34 @@ Every `/mcp` and `/mcp/batch` request carries a correlation id — the client ma
 written to a structured per-request log (one JSON line: `ts, requestId, method, path,
 status, ok, durationMs, inFlight`) under `%LOCALAPPDATA%\RevitMCP\logs\`.
 
+### Request recovery
+
+Use a unique `X-Request-Id` on each POST. Reusing a pending or retained ID
+returns 409 `duplicate_request`. An optional positive integer header
+`X-MCP-Timeout-Ms` limits queue wait. Without it there is no queue deadline.
+The bridge sends its HTTP timeout (batch default 300000 ms, configurable via
+`REVIT_MCP_BATCH_TIMEOUT_MS`). A request that expires before dispatch returns
+408 `expired`. A queued model write, save, Save As, IFC or PDF export whose
+active document changed returns 409 `document_changed`. Neither refusal runs
+the operation. Disconnecting does not cancel a running transaction.
+
+Authenticated `GET /operations/{id}` returns:
+
+- 202 with `status: "pending"` while queued or running. Wait and look up the same ID.
+- 200 with the original envelope, including any failure. Inspect `ok`.
+- 404 `not_found` for an unknown or evicted ID, including after a restart.
+
+The add-in retains the last 200 completed writes and UI operations in memory,
+including batches with such steps. Pure reads and previews are not retained.
+On timeout the bridge returns `outcome: "unknown"` and `requestId`. Repeating
+an identical unresolved write in that bridge process queries the old ID.
+A recovered result has `reconciled: true`. A 401 triggers one token refresh
+and lookup retry. Pending and transient failures keep the reservation.
+On 404 the bridge warns once and releases it without resending. Check the
+original model before the next call, which will submit a new request.
+
+### Request limits
+
 To shed load rather than grow an unbounded queue, the server enforces:
 
 | Limit | Value | Response |

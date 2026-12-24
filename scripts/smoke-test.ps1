@@ -153,10 +153,11 @@ Test-Case "response carries a server-minted X-Request-Id" {
     Assert (-not [string]::IsNullOrEmpty($r.Headers['X-Request-Id'])) "no X-Request-Id header"
 }
 Test-Case "client-supplied X-Request-Id is echoed" {
-    $h2 = $headers.Clone(); $h2['X-Request-Id'] = 'smoke-trace-001'
+    $traceId = [guid]::NewGuid().ToString('N')
+    $h2 = $headers.Clone(); $h2['X-Request-Id'] = $traceId
     $r = Invoke-WebRequest -UseBasicParsing -Uri "$base/mcp" -Method Post -Headers $h2 `
         -ContentType 'application/json' -Body (@{command='ping';params=@{}} | ConvertTo-Json)
-    Assert ($r.Headers['X-Request-Id'] -eq 'smoke-trace-001') "id not echoed: $($r.Headers['X-Request-Id'])"
+    Assert ($r.Headers['X-Request-Id'] -eq $traceId) "id not echoed: $($r.Headers['X-Request-Id'])"
 }
 Test-Case "stats totalRequests increases after a call" {
     $before = (Invoke-RestMethod -Uri "$base/stats" -Headers $headers).data.totalRequests

@@ -30,6 +30,7 @@ namespace RevitMCPAddin.Commands;
 public sealed class ExportIfcCommand : IRevitCommand
 {
     public string Name => "export_ifc";
+    public bool RequiresSameDocument => true;
     public bool IsReadOnly => false;
     public string RiskLevel => "low";
     public ExecutionKind Execution => ExecutionKind.UiAction;

@@ -100,6 +100,7 @@ public sealed class App : IExternalApplication
 
             _externalEvent = ExternalEvent.Create(_handler);
             _handler.AttachExternalEvent(_externalEvent);
+            application.ViewActivated += OnViewActivated;
 
             var port = ResolvePort(revitVersion);
             var authToken = GenerateAuthToken();
@@ -290,8 +291,14 @@ public sealed class App : IExternalApplication
         ribbonPanel.AddItem(button);
     }
 
+    private void OnViewActivated(object? sender, Autodesk.Revit.UI.Events.ViewActivatedEventArgs args)
+    {
+        if (sender is UIApplication ui) _handler?.RefreshDocument(ui);
+    }
+
     public Result OnShutdown(UIControlledApplication application)
     {
+        application.ViewActivated -= OnViewActivated;
         try
         {
             _httpServer?.Stop();
