@@ -357,6 +357,19 @@ built-in ones. Nothing is loaded unless `revit-mcp-packs.json` exists in
 Start from [`samples/HelloPack`](samples/HelloPack/README.md).
 
 
+### Read-only access
+
+Set `"access": "read_only"` in the add-in's `revit-mcp-audit.json`, restart
+Revit and confirm `GET /health` reports `access: "read_only"`. This applies
+even with logging disabled. Model writes, document operations and PDF export
+are refused with 403 `read_only`, including previews. The entire batch is
+checked before running any step. Selection, zoom and opening a view remain
+available. The default without this setting is `read_write`.
+
+Set `REVIT_MCP_PROFILE=gpt-read` in the bridge to list twelve inspection tools.
+This preset overrides group selection and excludes batch and document actions.
+It controls discovery only. Use the add-in setting to enforce access for all clients.
+
 ### Tool profiles (token efficiency)
 
 Exposing all 100 tools to every conversation costs tokens and degrades tool-selection

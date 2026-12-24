@@ -25,7 +25,8 @@ internal sealed record AuditSettings(
     VerifyFailureMode VerifyFailure,
     IReadOnlyList<string> Errors,
     MutationMode MutationMode = MutationMode.Direct,
-    bool ConfirmDeletes = false);
+    bool ConfirmDeletes = false,
+    bool ReadOnly = false);
 
 /// <summary>
 /// Reads <c>%APPDATA%\Autodesk\Revit\Addins\{version}\revit-mcp-audit.json</c> (next to the token
@@ -61,6 +62,7 @@ internal static class AuditConfig
         var verify = VerifyFailureMode.Report;
         var mutation = MutationMode.Direct;
         var confirmDeletes = false;
+        var readOnly = false;
 
         if (!string.IsNullOrWhiteSpace(json))
         {
@@ -77,6 +79,13 @@ internal static class AuditConfig
                         errors.Add($"{FileName} must be a JSON object; using defaults");
                     else
                     {
+                        // An unrecognized explicit access policy must not accidentally grant writes.
+                        if (root.TryGetProperty("access", out _))
+                            readOnly = Choice(root, "access", true, errors, new()
+                            {
+                                ["read_only"] = true,
+                                ["read_write"] = false,
+                            });
                         enabled = Bool(root, "enabled", true, errors);
                         includeReads = Bool(root, "includeReads", false, errors);
 
@@ -112,7 +121,7 @@ internal static class AuditConfig
                 }
             }
         }
-        return new AuditSettings(enabled, dir, includeReads, logParams, verify, errors, mutation, confirmDeletes);
+        return new AuditSettings(enabled, dir, includeReads, logParams, verify, errors, mutation, confirmDeletes, readOnly);
     }
 
     private static bool Bool(JsonElement root, string key, bool def, List<string> errors)

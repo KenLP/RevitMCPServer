@@ -98,12 +98,12 @@ describe("tool annotations", () => {
 });
 
 /** Talk to the built server over stdio, as a client does, and read tools/list. */
-function listTools(): Promise<Array<{ name: string; title?: string; description?: string; annotations?: Record<string, unknown> }>> {
+function listTools(profile = ""): Promise<Array<{ name: string; title?: string; description?: string; annotations?: Record<string, unknown> }>> {
   const entry = join(SRC, "..", "dist", "index.js");
   if (!existsSync(entry)) throw new Error(`${entry} is missing: run "npm run build" before the tests.`);
   return new Promise((resolve, reject) => {
     // Port 9 (discard): the start-up health probe fails fast and touches no running Revit.
-    const child = spawn(process.execPath, [entry], { env: { ...process.env, REVIT_MCP_PORT: "9" } });
+    const child = spawn(process.execPath, [entry], { env: { ...process.env, REVIT_MCP_PORT: "9", REVIT_MCP_PROFILE: profile } });
     let buffer = "";
     const timer = setTimeout(() => { child.kill(); reject(new Error("no tools/list answer")); }, 15000);
     child.stdout.on("data", (chunk) => {
@@ -125,6 +125,15 @@ function listTools(): Promise<Array<{ name: string; title?: string; description?
 }
 
 describe("tools/list of the built server", () => {
+  it.each(["gpt-read", "editing,gpt-read"])("limits %s to read-only queries", async profile => {
+    const listed = await listTools(profile);
+    expect(listed).toHaveLength(12);
+    for (const tool of listed) {
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
+      expect(tool.name).not.toMatch(/batch|export|save|close_document|open_document|new_document/);
+    }
+  }, 20000);
+
   it("carries the title and the hints for every tool", async () => {
     const listed = await listTools();
     expect(listed.length).toBe(registeredTools().size);

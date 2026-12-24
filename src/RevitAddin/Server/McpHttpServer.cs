@@ -138,6 +138,7 @@ public sealed class McpHttpServer
                     ["packCommandCount"] = _handler.Registry.PackCommandCount,
                     ["capabilityHash"] = BuildInfo.CapabilityHash(names),
                     ["authEnabled"] = _authToken is not null,
+                    ["access"] = _handler.ReadOnly ? "read_only" : "read_write",
                     // "preview_required": model writes need the approvalToken from a dry-run first.
                     ["mutationMode"] = _handler.MutationMode == MutationMode.PreviewRequired ? "preview_required" : "direct",
                     ["deleteSideEffects"] = _handler.ConfirmDeletes ? "confirm" : "report",
@@ -365,7 +366,7 @@ public sealed class McpHttpServer
               or "too_many_steps"
               or "wrong_element_type"                         => 400,
             "unauthorized"                        => 401,
-            "not_signed_in"                       => 403,
+            "not_signed_in" or "read_only"        => 403,
             "unknown_command" or "not_found"      => 404,
             "expired" or "timeout" or "cancelled"              => 408,
             "name_collision" or "system_family"

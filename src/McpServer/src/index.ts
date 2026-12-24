@@ -129,12 +129,21 @@ const TOOL_PROFILE: Record<string, string> = {};
 for (const [profile, names] of Object.entries(PROFILES))
   for (const name of names) TOOL_PROFILE[name] = profile;
 
+// Exact allowlist, independent of core (which includes batch and document operations).
+const GPT_READ = new Set([
+  "revit_ping", "revit_get_version", "revit_get_document_info", "revit_get_active_view",
+  "revit_get_selected_elements", "revit_find_elements", "revit_get_element_info",
+  "revit_get_parameter", "revit_list_levels", "revit_get_model_health",
+  "revit_get_linked_files", "revit_check_clearance",
+]);
+
 function resolveEnabledProfiles(): Set<string> | null {
   // REVIT_MCP_PROFILE wins; the Claude Code plugin passes its "Tool groups" option as
   // CLAUDE_PLUGIN_OPTION_TOOL_PROFILE.
   const raw = process.env.REVIT_MCP_PROFILE?.trim() || process.env.CLAUDE_PLUGIN_OPTION_TOOL_PROFILE?.trim();
   if (!raw) return null; // null = expose everything (default)
   const set = new Set(raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+  if (set.has("gpt-read")) return new Set(["gpt-read"]);
   set.add("core"); // core tools are always available
   for (const p of set)
     if (p !== "core" && !(p in PROFILES))
@@ -153,7 +162,9 @@ const _registerTool = server.tool.bind(server);
 ) => {
   const name = args[0] as string;
   const profile = TOOL_PROFILE[name] ?? "core";
-  if (ENABLED_PROFILES === null || ENABLED_PROFILES.has(profile)) {
+  const enabled = ENABLED_PROFILES?.has("gpt-read")
+    ? GPT_READ.has(name) : ENABLED_PROFILES === null || ENABLED_PROFILES.has(profile);
+  if (enabled) {
     toolsRegistered++;
     // Every write tool (it has dryRun) also accepts approvalToken, for preview_required mode.
     const shape = args.find((a) => a !== null && typeof a === "object" && "dryRun" in (a as object));

@@ -73,6 +73,7 @@ public sealed class App : IExternalApplication
                     VerifyFailure = auditSettings.VerifyFailure,
                     Mutation = auditSettings.MutationMode,
                     ConfirmDeletes = auditSettings.ConfirmDeletes,
+                    ReadOnly = auditSettings.ReadOnly,
                 });
             LogToConsole(_audit.Enabled
                 ? $"[RevitMCP] Audit ON → {auditSettings.Directory} (params: {auditSettings.LogParams}, " +
