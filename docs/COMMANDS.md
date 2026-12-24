@@ -830,6 +830,19 @@ and reports `hadFailures: true`.
 
 ---
 
+### Operation results
+
+The top-level `outcome` supplements `ok`. A completed operation is `committed`
+(for reads this only means the request completed). With `partial`, successful
+changes already took effect. Inspect `failedSteps` (zero-based batch indices)
+and any item-level errors before attempting further work. A single
+`set_parameter_batch` can also report `partial`. A successful dry-run stays
+`preview` even with failed steps. Such previews receive no approval token.
+A rejected request is `not_run`, a reverted transaction is `rolled_back`,
+and an uncertain result is `unknown`. A strict verification error after a
+single commit is still `committed`, while a strict batch verification error
+is `rolled_back`. MCP keeps `isError = !ok`.
+
 ## HTTP introspection
 
 ### `GET /health`

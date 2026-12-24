@@ -153,7 +153,7 @@ async function postJson(path, body, _retried = false, timeoutMs = TIMEOUT_MS) {
         }
         catch {
             return {
-                ok: false,
+                ok: false, outcome: "unknown",
                 error: {
                     code: "bad_response",
                     message: `Non-JSON response from Revit addin (status ${res.status}): ${text.slice(0, 500)}`,
@@ -180,7 +180,7 @@ async function postJson(path, body, _retried = false, timeoutMs = TIMEOUT_MS) {
         }
         const message = err instanceof Error ? err.message : String(err);
         return {
-            ok: false,
+            ok: false, outcome: "unknown",
             error: {
                 code: "transport_error",
                 message: `Failed to reach Revit addin at ${BASE}: ${message}`,

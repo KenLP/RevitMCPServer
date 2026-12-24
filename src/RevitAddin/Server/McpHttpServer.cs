@@ -670,6 +670,10 @@ public sealed class McpHttpServer
 
     private static async Task WriteJsonAsync(HttpListenerResponse response, int statusCode, JsonObject body)
     {
+        // Errors refused before dispatch have no transaction to roll back.
+        if (body["error"] is JsonObject error && !body.ContainsKey("outcome"))
+            body["outcome"] = error["code"]?.GetValue<string>() is "internal" or "dispatch_failed" or "duplicate_request"
+                ? "unknown" : "not_run";
         response.StatusCode = statusCode;
         response.ContentEncoding = Encoding.UTF8;
         var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());

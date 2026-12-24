@@ -880,6 +880,7 @@ server.tool("revit_export_view_pdf", "Export a view or sheet to a PDF file on di
 // BATCH
 // ═══════════════════════════════════════════════════════════════════════════
 server.tool("revit_batch", "Run multiple commands inside ONE Revit Transaction. All steps = one undo entry. Each step: { command, params }. Supports dryRun for preview. " +
+    "A partial outcome means successful steps were committed. failedSteps lists zero-based indices. " +
     "Steps that delete, move or set parameters each carry their own data.alsoAffected.", {
     stopOnError: z.boolean().optional().describe("Default true: rollback on first failure."),
     dryRun: dryRunField,

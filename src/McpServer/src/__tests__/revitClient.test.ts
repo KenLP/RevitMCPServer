@@ -18,6 +18,14 @@ function mockFetch(body: unknown, status = 200) {
 // ── envelopeToToolResult ──────────────────────────────────────────────────────
 
 describe('envelopeToToolResult', () => {
+  it('keeps committed partial results as JSON without inviting a retry', async () => {
+    const { envelopeToToolResult } = await import('../revitClient.js');
+    const envelope = { ok: true, outcome: 'partial' as const, failedSteps: [1], committed: true };
+    const result = envelopeToToolResult(envelope);
+    expect(result.isError).toBe(false);
+    expect(JSON.parse(result.content[0].text)).toEqual(envelope);
+  });
+
   it('returns isError=false and text content for ok response', async () => {
     const { envelopeToToolResult } = await import('../revitClient.js');
     const result = envelopeToToolResult({ ok: true, data: { foo: 'bar' } });
