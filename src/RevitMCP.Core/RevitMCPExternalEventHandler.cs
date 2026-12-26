@@ -77,6 +77,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
 
     /// <summary>Whether deletes with side effects need confirming (reported on <c>/health</c>).</summary>
     public bool ConfirmDeletes => _gates.ConfirmDeletes;
+    public bool ReadOnly => _gates.ReadOnly;
 
     /// <summary>Enqueue a single command call.</summary>
     public Task<JsonObject> EnqueueAsync(string commandName, JsonObject? parameters, bool dryRun = false,
@@ -129,6 +130,13 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         RefreshDocument(app);
         if (req.Meta?.DeadlineTicks is long deadline && Environment.TickCount64 >= deadline)
             return JsonResult.Error("expired", "Request expired before execution. Nothing ran.");
+        if (ReadOnly)
+        {
+            IEnumerable<string> names = req.Kind == RequestKind.Batch
+                ? req.Steps!.Select(step => step.CommandName) : new[] { req.CommandName };
+            if (ReadOnlyAccess.FirstDenied(_registry, names) is string denied)
+                return JsonResult.Error("read_only", $"Access is read_only. Command '{denied}' is disabled. No steps ran.");
+        }
         if (req.Epoch != _epoch && RequiresSameDocument(req))
             return JsonResult.Error("document_changed", "Active document changed while queued. Check the target before retrying.");
 

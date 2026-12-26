@@ -25,7 +25,8 @@ internal sealed record AuditSettings(
     VerifyFailureMode VerifyFailure,
     IReadOnlyList<string> Errors,
     MutationMode MutationMode = MutationMode.Direct,
-    bool ConfirmDeletes = false);
+    bool ConfirmDeletes = false,
+    bool ReadOnly = false);
 
 /// <summary>
 /// Reads <c>%APPDATA%\Autodesk\Revit\Addins\{version}\revit-mcp-audit.json</c> (next to the token
@@ -46,9 +47,22 @@ internal static class AuditConfig
         var path = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Autodesk", "Revit", "Addins", revitVersion, FileName);
-        if (!File.Exists(path)) return Parse(null);
+        return LoadFromPath(path);
+    }
+
+    internal static AuditSettings LoadFromPath(string path)
+    {
         try { return Parse(File.ReadAllText(path)); }
-        catch (Exception ex) { return Parse(null) with { Errors = new[] { $"{FileName} could not be read: {ex.Message}" } }; }
+        catch (FileNotFoundException) { return Parse(null); }
+        catch (DirectoryNotFoundException) { return Parse(null); }
+        catch (Exception ex)
+        {
+            return Parse(null) with
+            {
+                ReadOnly = true,
+                Errors = new[] { $"{FileName} could not be read ({ex.Message}). Access policy is unknown. Using read-only access." }
+            };
+        }
     }
 
     /// <summary>Pure parser (unit-tested). Null or empty text → defaults.</summary>
@@ -61,12 +75,19 @@ internal static class AuditConfig
         var verify = VerifyFailureMode.Report;
         var mutation = MutationMode.Direct;
         var confirmDeletes = false;
+        var readOnly = false;
 
         if (!string.IsNullOrWhiteSpace(json))
         {
             JsonDocument? doc = null;
             try { doc = JsonDocument.Parse(json!); }
-            catch (JsonException ex) { errors.Add($"{FileName} is not valid JSON ({ex.Message}); using defaults"); }
+            catch (JsonException ex)
+            {
+                readOnly = System.Text.RegularExpressions.Regex.IsMatch(json!, @"\baccess\b",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+                errors.Add($"{FileName} is not valid JSON ({ex.Message}). " +
+                    (readOnly ? "Using read-only access." : "Using defaults."));
+            }
 
             if (doc is not null)
             {
@@ -77,6 +98,16 @@ internal static class AuditConfig
                         errors.Add($"{FileName} must be a JSON object; using defaults");
                     else
                     {
+                        // An unrecognized explicit access policy must not accidentally grant writes.
+                        foreach (var property in root.EnumerateObject())
+                        {
+                            if (string.Equals(property.Name, "access", StringComparison.OrdinalIgnoreCase))
+                                readOnly |= Choice(root, property.Name, true, errors, new()
+                                {
+                                    ["read_only"] = true,
+                                    ["read_write"] = false,
+                                });
+                        }
                         enabled = Bool(root, "enabled", true, errors);
                         includeReads = Bool(root, "includeReads", false, errors);
 
@@ -112,7 +143,7 @@ internal static class AuditConfig
                 }
             }
         }
-        return new AuditSettings(enabled, dir, includeReads, logParams, verify, errors, mutation, confirmDeletes);
+        return new AuditSettings(enabled, dir, includeReads, logParams, verify, errors, mutation, confirmDeletes, readOnly);
     }
 
     private static bool Bool(JsonElement root, string key, bool def, List<string> errors)

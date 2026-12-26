@@ -12,6 +12,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   `save:true` or `discard:true` is explicit. Both true returns 400
   `invalid_parameter`. Dry-run reports `isModified` and `wouldDiscard` without closing.
 - Operation responses report partial writes and uncertain file outcomes. Failed previews explain why approval was withheld.
+- Added read-only access enforcement and the gpt-read inspection preset. Malformed access settings restrict writes.
 
 ## [0.8.46] — 2026-12-24: writes stay in the right model
 

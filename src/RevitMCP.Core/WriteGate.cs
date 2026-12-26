@@ -25,6 +25,8 @@ public enum VerifyFailureMode
 /// <summary>Server-side write-gate settings, loaded by the host from <c>revit-mcp-audit.json</c>.</summary>
 public sealed class WriteGateOptions
 {
+    public bool ReadOnly { get; init; }
+
     public VerifyFailureMode VerifyFailure { get; init; } = VerifyFailureMode.Report;
 
     /// <summary>Default <see cref="MutationMode.Direct"/>: writes need no approval token.</summary>
