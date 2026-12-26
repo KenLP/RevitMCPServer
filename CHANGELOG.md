@@ -6,13 +6,33 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.8.47] — 2026-12-26: clear results and read-only access
+
 ### Changed
 
-- `close_document` refuses modified files with 409 `unsaved_changes` unless
-  `save:true` or `discard:true` is explicit. Both true returns 400
-  `invalid_parameter`. Dry-run reports `isModified` and `wouldDiscard` without closing.
-- Operation responses report partial writes and uncertain file outcomes. Failed previews explain why approval was withheld.
-- Added read-only access enforcement and the gpt-read inspection preset. Malformed access settings restrict writes.
+- **`close_document` refuses a modified file.** It returns 409 `unsaved_changes` unless `save: true` or
+  `discard: true` is explicit; before, unsaved changes were dropped by default. `save: false` alone is
+  not enough, and both flags together return 400 `invalid_parameter`. A dry-run reports `isModified`
+  and `wouldDiscard` without closing.
+- **A preview with failures gets no approval token.** With `mutationMode: "preview_required"`, the
+  response says `approvalWithheld: "preview_has_failures"` instead. Fix the request and preview again.
+
+### Added
+
+- **Every command and batch result carries an `outcome`:** `committed`, `partial`, `preview`,
+  `rolled_back`, `not_run` or `unknown`. A batch also lists `failedSteps`. `unknown` means the change may
+  have happened, for example after a failed save or export: check the model or file before retrying.
+  `ok` keeps its meaning. See [commands](docs/COMMANDS.md).
+- **Read-only access.** `"access": "read_only"` in `revit-mcp-audit.json` makes the add-in refuse model
+  writes and document or export commands with 403 `read_only`, previews included. Reading, selecting,
+  zooming and opening views still work. If the file cannot be read, or is not valid JSON but mentions
+  `access`, the add-in stays read-only. The default is still `read_write`.
+- **`REVIT_MCP_PROFILE=gpt-read`** lists twelve inspection tools for clients that only need to read.
+
+### Fixed
+
+- The documented tool counts per group are correct, and the docs say which file operations Undo does not
+  cover.
 
 ## [0.8.46] — 2026-12-24: writes stay in the right model
 
