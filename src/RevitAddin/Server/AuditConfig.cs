@@ -47,9 +47,22 @@ internal static class AuditConfig
         var path = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Autodesk", "Revit", "Addins", revitVersion, FileName);
-        if (!File.Exists(path)) return Parse(null);
+        return LoadFromPath(path);
+    }
+
+    internal static AuditSettings LoadFromPath(string path)
+    {
         try { return Parse(File.ReadAllText(path)); }
-        catch (Exception ex) { return Parse(null) with { Errors = new[] { $"{FileName} could not be read: {ex.Message}" } }; }
+        catch (FileNotFoundException) { return Parse(null); }
+        catch (DirectoryNotFoundException) { return Parse(null); }
+        catch (Exception ex)
+        {
+            return Parse(null) with
+            {
+                ReadOnly = true,
+                Errors = new[] { $"{FileName} could not be read ({ex.Message}). Access policy is unknown. Using read-only access." }
+            };
+        }
     }
 
     /// <summary>Pure parser (unit-tested). Null or empty text → defaults.</summary>
@@ -70,7 +83,7 @@ internal static class AuditConfig
             try { doc = JsonDocument.Parse(json!); }
             catch (JsonException ex)
             {
-                readOnly = System.Text.RegularExpressions.Regex.IsMatch(json!, "\\\"access\\\"\\s*:",
+                readOnly = System.Text.RegularExpressions.Regex.IsMatch(json!, @"\baccess\b",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
                 errors.Add($"{FileName} is not valid JSON ({ex.Message}). " +
                     (readOnly ? "Using read-only access." : "Using defaults."));

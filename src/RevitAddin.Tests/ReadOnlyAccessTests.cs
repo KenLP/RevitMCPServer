@@ -11,16 +11,49 @@ public class ReadOnlyAccessTests
     {
         Assert.False(AuditConfig.Parse(null).ReadOnly);
         Assert.True(AuditConfig.Parse("""{"Access":"read_only"}""").ReadOnly);
-        var broken = AuditConfig.Parse("""{"ACCESS":"read_only",}""");
-        Assert.True(broken.ReadOnly);
-        Assert.NotEmpty(broken.Errors);
-        Assert.False(AuditConfig.Parse("""{"enabled":true,}""").ReadOnly);
         Assert.False(AuditConfig.Parse("""{"access":"read_write"}""").ReadOnly);
         Assert.True(AuditConfig.Parse("""{"access":"read_only","enabled":false}""").ReadOnly);
         var invalid = AuditConfig.Parse("""{"access":"typo"}""");
         Assert.True(invalid.ReadOnly);
         Assert.NotEmpty(invalid.Errors);
         Assert.Equal(403, McpHttpServer.StatusForResult(JsonResult.Error("read_only", "denied")));
+    }
+
+    [Fact]
+    public void Missing_file_uses_read_write()
+    {
+        var settings = AuditConfig.LoadFromPath(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
+        Assert.False(settings.ReadOnly);
+        Assert.Empty(settings.Errors);
+    }
+
+    [Fact]
+    public void Unreadable_file_uses_read_only()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using var held = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var settings = AuditConfig.LoadFromPath(path);
+            Assert.True(settings.ReadOnly);
+            Assert.Contains("read-only", Assert.Single(settings.Errors));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData("""{access:"read_only"}""", true)]
+    [InlineData("""{'access':'read_only'}""", true)]
+    [InlineData("""{"access: "read_only"}""", true)]
+    [InlineData("""{"access" "read_only"}""", true)]
+    [InlineData("""{"ACCESS":"read_only",}""", true)]
+    [InlineData("""{"enabled":true,}""", false)]
+    [InlineData("""{"inaccessible":true,}""", false)]
+    public void Malformed_json_uses_read_only_when_it_mentions_access(string json, bool expected)
+    {
+        var settings = AuditConfig.Parse(json);
+        Assert.Equal(expected, settings.ReadOnly);
+        Assert.NotEmpty(settings.Errors);
     }
 
     [Fact]

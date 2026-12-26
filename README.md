@@ -364,7 +364,8 @@ Revit and confirm `GET /health` reports `access: "read_only"`. This applies
 even with logging disabled. Model writes, document operations and PDF export
 are refused with 403 `read_only`, including previews. The entire batch is
 checked before running any step. Selection, zoom and opening a view remain
-available. The default without this setting is `read_write`.
+available. The default without this setting is `read_write`. An unreadable file uses
+`read_only`, as does malformed JSON containing the whole word `access` in any letter case.
 
 Use `-OpenVia commandline` when launching a model in read-only mode because the add-in blocks `open_document`.
 Set `REVIT_MCP_PROFILE=gpt-read` in the bridge to list twelve inspection tools.
