@@ -372,7 +372,7 @@ public sealed class McpHttpServer
               or "ambiguous_selection"
               or "approval_mismatch" or "confirmation_required"
               or "not_supported" or "never_saved"
-              or "document_changed" or "already_exists" or "active_document" => 409,
+              or "unsaved_changes" or "document_changed" or "already_exists" or "active_document" => 409,
             "approval_required"                   => 428,
             "payload_too_large"                   => 413,
             "overloaded"                          => 503,

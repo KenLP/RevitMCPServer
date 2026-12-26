@@ -53,14 +53,30 @@ internal sealed record SaveAsRequest(string Path, bool Overwrite, int MaxBackups
 }
 
 /// <summary>Validated params of <c>close_document</c>. The file need not exist: this names an open document.</summary>
-internal sealed record CloseRequest(string Path, bool Save)
+internal sealed record CloseRequest(string Path, bool Save, bool Discard)
 {
     internal static CloseRequest From(JsonObject p)
     {
         var raw = P.StrOrNull(p, "path")
             ?? throw new RevitCommandException("invalid_parameter",
                 "'path' is required: close_document never defaults to the active document.");
-        return new CloseRequest(OutputPath.Full(raw, "path"), P.BoolOr(p, "save", false));
+        var save = P.BoolOr(p, "save", false);
+        var discard = p["discard"] switch
+        {
+            null => false,
+            JsonValue v when v.TryGetValue<bool>(out var b) => b,
+            _ => throw new RevitCommandException("invalid_parameter", "discard must be a boolean."),
+        };
+        if (save && discard)
+            throw new RevitCommandException("invalid_parameter", "Choose either save:true or discard:true, never both.");
+        return new CloseRequest(OutputPath.Full(raw, "path"), save, discard);
+    }
+
+    internal void RequireDecision(bool modified)
+    {
+        if (modified && !Save && !Discard)
+            throw new RevitCommandException("unsaved_changes",
+                "The document has unsaved changes. Use save:true to save first or discard:true to lose all unsaved changes.");
     }
 }
 

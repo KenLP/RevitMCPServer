@@ -6,6 +6,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- `close_document` refuses modified files with 409 `unsaved_changes` unless
+  `save:true` or `discard:true` is explicit. Both true returns 400
+  `invalid_parameter`. Dry-run reports `isModified` and `wouldDiscard` without closing.
+
 ## [0.8.46] — 2026-12-24: writes stay in the right model
 
 ### Changed

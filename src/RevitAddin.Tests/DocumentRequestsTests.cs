@@ -98,6 +98,25 @@ public class DocumentRequestsTests
     public void Close_has_no_default_target() => Assert.Equal("invalid_parameter", Code(() => CloseRequest.From(Json("{}"))));
 
     [Fact]
+    public void Modified_close_requires_explicit_intent()
+    {
+        foreach (var flags in new[] { "", ",\"save\":false" })
+        {
+            var request = CloseRequest.From(Json("{\"path\":\"C:/out/a.rvt\"" + flags + "}"));
+            request.RequireDecision(false);
+            var ex = Assert.Throws<RevitCommandException>(() => request.RequireDecision(true));
+            Assert.Equal("unsaved_changes", ex.Code);
+            Assert.Contains("save:true", ex.Message);
+            Assert.Contains("discard:true", ex.Message);
+            Assert.Equal(409, McpHttpServer.StatusForResult(JsonResult.Error(ex.Code, ex.Message)));
+        }
+        CloseRequest.From(Json("""{"path":"C:/out/a.rvt","discard":true}""")).RequireDecision(true);
+        CloseRequest.From(Json("""{"path":"C:/out/a.rvt","save":true}""")).RequireDecision(true);
+        Assert.Equal("invalid_parameter", Code(() => CloseRequest.From(Json("""{"path":"C:/out/a.rvt","save":true,"discard":true}"""))));
+        Assert.Equal("invalid_parameter", Code(() => CloseRequest.From(Json("""{"path":"C:/out/a.rvt","discard":"true"}"""))));
+    }
+
+    [Fact]
     public void Close_defaults_to_not_saving()
     {
         var r = CloseRequest.From(Json("""{"path":"C:\\out\\gone-from-disk.rvt"}"""));
