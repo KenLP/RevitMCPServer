@@ -168,11 +168,7 @@ public sealed class McpHttpServer
                     await WriteJsonAsync(response, 403, JsonResult.Error("unauthorized", "Operation lookup requires authentication."));
                     return;
                 }
-                var id = Uri.UnescapeDataString(path["/operations/".Length..]);
-                var (status, previous) = _operations.Lookup(id);
-                await WriteJsonAsync(response, status, previous ?? (status == 202
-                    ? new JsonObject { ["status"] = "pending", ["requestId"] = id }
-                    : JsonResult.Error("not_found", "No retained result. Check the model before retrying.")));
+                await WriteOperationLookupAsync(response, path, _operations);
                 return;
             }
 
@@ -668,8 +664,19 @@ public sealed class McpHttpServer
         }
     }
 
+    internal static Task WriteOperationLookupAsync(HttpListenerResponse response, string path, OperationHistory history)
+    {
+        var id = Uri.UnescapeDataString(path["/operations/".Length..]);
+        var (status, body) = history.Lookup(id);
+        return WriteJsonAsync(response, status, body);
+    }
+
     private static async Task WriteJsonAsync(HttpListenerResponse response, int statusCode, JsonObject body)
     {
+        // Errors refused before dispatch have no transaction to roll back.
+        if (body["error"] is JsonObject error && !body.ContainsKey("outcome"))
+            body["outcome"] = error["code"]?.GetValue<string>() is "internal" or "dispatch_failed" or "duplicate_request"
+                ? "unknown" : "not_run";
         response.StatusCode = statusCode;
         response.ContentEncoding = Encoding.UTF8;
         var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());

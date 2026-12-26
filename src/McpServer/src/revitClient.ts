@@ -55,7 +55,8 @@ export const OPEN_TIMEOUT_MS = Number(process.env.REVIT_MCP_OPEN_TIMEOUT_MS ?? "
 export interface RevitEnvelope {
   ok: boolean;
   requestId?: string;
-  outcome?: "unknown";
+  outcome?: "unknown" | "committed" | "partial" | "rolled_back" | "preview" | "not_run";
+  failedSteps?: number[];
   reconciled?: boolean;
   data?: unknown;
   error?: { code: string; message: string; type?: string };
@@ -198,7 +199,7 @@ async function postJson(
       envelope = JSON.parse(text) as RevitEnvelope;
     } catch {
       return {
-        ok: false,
+        ok: false, outcome: "unknown",
         error: {
           code: "bad_response",
           message: `Non-JSON response from Revit addin (status ${res.status}): ${text.slice(0, 500)}`,
@@ -225,7 +226,7 @@ async function postJson(
     }
     const message = err instanceof Error ? err.message : String(err);
     return {
-      ok: false,
+      ok: false, outcome: "unknown",
       error: {
         code: "transport_error",
         message: `Failed to reach Revit addin at ${BASE}: ${message}`,

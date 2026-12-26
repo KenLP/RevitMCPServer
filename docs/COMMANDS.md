@@ -830,6 +830,22 @@ and reports `hadFailures: true`.
 
 ---
 
+### Operation results
+
+The top-level `outcome` supplements `ok`. A completed operation is `committed`
+(for reads this only means the request completed). With `partial`, successful
+changes already took effect. Inspect `failedSteps` (zero-based batch indices)
+and any item-level errors before attempting further work. Single writes with
+failed items or copy targets can also report `partial`. A completed dry-run
+stays `preview` even with failed steps. When approval is withheld for a failed
+preview, `approvalWithheld` is `preview_has_failures`. A missing operation
+lookup returns HTTP 404 with `outcome: "unknown"`. Check the model or file
+before retrying a file operation that failed after Revit began processing it.
+A rejected request is `not_run`, a reverted transaction is `rolled_back`,
+and an uncertain result is `unknown`. A strict verification error after a
+single commit is still `committed`, while a strict batch verification error
+is `rolled_back`. MCP keeps `isError = !ok`.
+
 ## HTTP introspection
 
 ### `GET /health`

@@ -176,6 +176,7 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
             catch { _epoch = new object(); }
             sw.Stop();
 
+            OperationOutcome.Annotate(result, req.Kind == RequestKind.Batch, req.DryRun);
             // Audit after the result is final; it can never change or fail the result.
             WriteAudit(app, req, result, sw.ElapsedMilliseconds, stepMs, approval);
             req.Completion.SetResult(result);
@@ -267,14 +268,30 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
         }
         catch (RevitCommandException ex)
         {
-            try { if (tx.HasStarted() && !tx.HasEnded()) tx.RollBack(); } catch { }
-            return Failed(ex);
+            return RollBackSingle(tx, Failed(ex));
         }
         catch (Exception ex)
         {
-            try { if (tx.HasStarted() && !tx.HasEnded()) tx.RollBack(); } catch { }
-            return JsonResult.Error("command_failed", ex.Message, ex.GetType().FullName);
+            return RollBackSingle(tx, JsonResult.Error("command_failed", ex.Message, ex.GetType().FullName));
         }
+    }
+
+    private static JsonObject RollBackSingle(Transaction tx, JsonObject failure)
+    {
+        failure["outcome"] = "unknown";
+        try
+        {
+            if (tx.HasStarted() && !tx.HasEnded()) tx.RollBack();
+            failure["outcome"] = tx.GetStatus() switch
+            {
+                TransactionStatus.RolledBack => "rolled_back",
+                TransactionStatus.Committed => "committed",
+                TransactionStatus.Uninitialized => "not_run",
+                _ => "unknown",
+            };
+        }
+        catch { /* Keep the original failure and avoid claiming rollback without evidence. */ }
+        return failure;
     }
 
     private JsonObject RunBatch(UIApplication app, IList<BatchStep> steps, bool stopOnError, bool dryRun,
@@ -565,7 +582,11 @@ public sealed class RevitMCPExternalEventHandler : IExternalEventHandler
     /// </summary>
     private JsonObject? IssueApproval(string binding, JsonObject result)
     {
-        if (result["ok"]?.GetValue<bool>() != true) return null;
+        if (!OperationOutcome.CanApprove(result))
+        {
+            result["approvalWithheld"] = "preview_has_failures";
+            return null;
+        }
         var (token, expires) = _approvals!.Issue(binding);
         var target = result["data"] as JsonObject ?? result;
         target["approvalToken"] = token;

@@ -28,12 +28,16 @@ internal sealed class OperationHistory
     }
 
     // One snapshot: completion must never race a pair of separate pending / result checks.
-    public (int Status, JsonObject? Result) Lookup(string id)
+    public (int Status, JsonObject Result) Lookup(string id)
     {
         lock (_completed)
         {
             if (_completed.TryGetValue(id, out var result)) return (200, result);
-            return (_pending.Contains(id) ? 202 : 404, null);
+            if (_pending.Contains(id))
+                return (202, new JsonObject { ["status"] = "pending", ["requestId"] = id });
+            var missing = Commands.JsonResult.Error("not_found", "No retained result. Check the model before retrying.");
+            missing["outcome"] = "unknown";
+            return (404, missing);
         }
     }
 }
