@@ -17,10 +17,12 @@ Claude Desktop / Claude Code  ──stdio──▶  revit-mcp-server (Node)  ─
   so multiple versions can run side-by-side.
 - **TypeScript MCP server** is a thin stdio bridge: every tool just forwards
   to a small HTTP API on the addin.
-- **Curated, schema-validated tool surface** — no eval-style escape hatch,
-  every write is a named `Transaction` you can review and undo.
-- **Batch transaction pattern** — fold N steps into one atomic Revit undo
-  entry; rollback on first failure.
+- **Curated, schema-validated tools** expose named operations. Model edits
+  use Revit transactions. Revit Undo cannot reverse file operations such as
+  saving, exporting or closing a document.
+- **Batch transactions** group model edits into one Undo entry. By default
+  the first failed step rolls back the batch. With `stopOnError: false`,
+  successful steps can commit even when other steps fail.
 
 For the design rationale and the answer to *"why not just wrap every Revit
 API?"*, read [`docs/API_COVERAGE.md`](docs/API_COVERAGE.md).
@@ -376,23 +378,23 @@ It controls discovery only. Use the add-in setting to enforce access for all cli
 
 Exposing all 100 tools to every conversation costs tokens and degrades tool-selection
 accuracy. Set the **`REVIT_MCP_PROFILE`** env var to a comma-separated list to expose only
-the groups you need; `core` (ping, doc/element info, find, batch) is always included.
+the groups you need. Group selections include `core`, which can modify files and run batches.
 Unset = all tools (default, backward compatible).
 
 | Profile | Tools | For |
 | ------- | ----- | --- |
-| `core` | 8 (always on) | ping, document/element info, find, batch |
-| `inspection` | 23 | `list_*` / `get_*` read-only queries (incl. schedule data, door swing) |
+| `core` | 13 | ping, version, document and element queries, open, new, save, Save As, close, batch |
+| `inspection` | 24 | `list_*` / `get_*` read-only queries (incl. schedule data, door swing) |
 | `model-health` | 2 | `get_model_health`, `get_worksets` |
 | `recipes` | 2 | workflow recipes (model-health triage, clash review) |
 | `coordination` | 1 | `check_clearance` |
 | `architecture` | 10 | wall/floor/level/grid/room/column/beam/ceiling/opening/family |
-| `documentation` | 16 | sheets, views, schedules, tags, text, PDF, dimensions, detail lines, filled regions |
-| `editing` | 17 | parameters, type swap, transform, delete, group, family load/duplicate |
+| `documentation` | 18 | sheets, views, schedules, tags, text, PDF, dimensions, detail lines, filled regions |
+| `editing` | 19 | parameters, type swap, transform, delete, group, family load/duplicate |
 | `view` | 11 | open/hide/isolate/filter/override/section-box |
 
 ```jsonc
-// e.g. a documentation + view client (a subset instead of all 98):
+// e.g. a documentation + view client (a subset of the 100 tools):
 { "mcpServers": { "revit": {
   "command": "node", "args": ["dist/index.js"],
   "env": { "REVIT_MCP_VERSION": "2027", "REVIT_MCP_PROFILE": "documentation,view" }
